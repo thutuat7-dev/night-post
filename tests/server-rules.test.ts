@@ -4,6 +4,8 @@ import path from 'path';
 import sharp from 'sharp';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { POST as createRoom } from '@/app/api/rooms/route';
+import { POST as launchDemo } from '@/app/api/demo/route';
+import { GET as getPublicStats } from '@/app/api/public-stats/route';
 import { POST as joinRoom } from '@/app/api/rooms/[code]/join/route';
 import { GET as getState } from '@/app/api/state/route';
 import { GET as getTopicDraft, POST as postTopicDraft } from '@/app/api/topic-draft/route';
@@ -778,5 +780,52 @@ describe('Night Post server locking & API rules', () => {
       total: 1,
       byDay: [{ dayIndex: 2, correct: true }],
     });
+  });
+
+  it('supports Start Today rooms, 1-click Demo Tour with WebP stamps, and anonymous public stats', async () => {
+    setDevSimulatedTime('2026-05-15T14:00:00+07:00');
+
+    // Start Today room starts immediately on May 15 and unlocks May 29
+    const todayRoomRes = await createRoom(
+      new Request('http://localhost/api/rooms', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          displayName: 'Minh',
+          pin: '2468',
+          stringColor: 'pine_green',
+          scheduleMode: 'today',
+        }),
+      })
+    );
+    expect(todayRoomRes.status).toBe(201);
+    const todayRoomJson = await todayRoomRes.json();
+    const todayCookie = extractCookie(todayRoomRes);
+    const todayState = await (
+      await getState(new Request('http://localhost/api/state', { headers: { cookie: todayCookie } }))
+    ).json();
+    expect(todayState.phase).toBe('writing');
+    expect(todayState.days[0].isOpen).toBe(true);
+    expect(todayState.days[0].dateLabel).toBe('May 15');
+    expect(todayRoomJson.room.code).toHaveLength(6);
+
+    // 1-click Demo Tour creates a pre-populated Phase 2 room with 5 WebP stamps ready to explore
+    const demoRes = await launchDemo(new Request('http://localhost/api/demo', { method: 'POST' }));
+    expect(demoRes.status).toBe(201);
+    const demoCookie = extractCookie(demoRes);
+    const demoState = await (
+      await getState(new Request('http://localhost/api/state', { headers: { cookie: demoCookie } }))
+    ).json();
+    expect(demoState.phase).toBe('opening');
+    expect(demoState.ornaments.length).toBe(5);
+    expect(demoState.ornaments[0].thumbUrl).toContain('.webp');
+    expect(demoState.phase2.canPickToday).toBe(true);
+
+    // Public anonymous stats reflect aggregate rooms/letters/words with zero personal data
+    const pubStats = await (await getPublicStats()).json();
+    expect(pubStats.totalRooms).toBeGreaterThanOrEqual(3);
+    expect(pubStats.totalLetters).toBeGreaterThanOrEqual(7);
+    expect(pubStats.totalWords).toBeGreaterThan(500);
+    expect(pubStats.rooms).toBeUndefined();
   });
 });

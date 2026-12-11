@@ -462,6 +462,20 @@ export function NightPostApp({ initialRoomCode = '' }: { initialRoomCode?: strin
                       alignItems: 'center',
                     }}
                   >
+                    {state.room.code.startsWith('DM') && (
+                      <span
+                        className="cotton-paper"
+                        style={{
+                          padding: '6px 14px',
+                          fontSize: '0.86rem',
+                          color: '#2A211C',
+                          fontWeight: 700,
+                        }}
+                      >
+                        ✦ Demo Tour: tap the tree below &amp; pluck Day 2 (word: <strong>snowman</strong>) or Day 3 (<strong>cocoa</strong>)!
+                      </span>
+                    )}
+
                     {state.phase === 'opening' &&
                       state.phase2.activePick &&
                       !state.phase2.activePick.hasReport && (

@@ -32,8 +32,25 @@ export function OnboardingGate({
   const [displayName, setDisplayName] = useState('');
   const [pin, setPin] = useState('');
   const [stringColor, setStringColor] = useState<StringColor>('brick_red');
+  const [scheduleMode, setScheduleMode] = useState<'today' | 'christmas'>('today');
   const [loading, setLoading] = useState(false);
+  const [demoLoading, setDemoLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [publicStats, setPublicStats] = useState<{
+    totalRooms: number;
+    totalLetters: number;
+    totalReports: number;
+    totalWords: number;
+  } | null>(null);
+
+  useEffect(() => {
+    fetch('/api/public-stats')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((stats) => {
+        if (stats && typeof stats.totalRooms === 'number') setPublicStats(stats);
+      })
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     const clean = roomCode.trim().toUpperCase();
@@ -68,7 +85,7 @@ export function OnboardingGate({
       const res = await fetch('/api/rooms', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ displayName, pin, stringColor }),
+        body: JSON.stringify({ displayName, pin, stringColor, scheduleMode }),
       });
       const json = await res.json();
       if (!res.ok) {
@@ -109,6 +126,24 @@ export function OnboardingGate({
       setError('Network error.');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleTryDemo = async () => {
+    setError(null);
+    setDemoLoading(true);
+    try {
+      const res = await fetch('/api/demo', { method: 'POST' });
+      const json = await res.json();
+      if (!res.ok) {
+        setError(json.error || 'Could not launch interactive demo.');
+        return;
+      }
+      onAuthenticated();
+    } catch {
+      setError('Network error.');
+    } finally {
+      setDemoLoading(false);
     }
   };
 
@@ -243,8 +278,26 @@ export function OnboardingGate({
               Fourteen Letters Before Christmas
             </h1>
             <p style={{ margin: '6px 0 0', fontSize: '0.95rem', color: '#5E5046', lineHeight: 1.55 }}>
-              One IELTS Writing Task 1 prompt each evening, one crayon stamp on the shared tree, and one sealed letter to unseal every day from December 25.
+              One short IELTS-style prompt each day, a 4-option reading check, a hand-drawn crayon stamp on the 3D tree, and one wax-sealed letter to unseal every day.
             </p>
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10, marginTop: 12 }}>
+              <button
+                type="button"
+                className="btn-gold"
+                disabled={demoLoading}
+                onClick={handleTryDemo}
+                aria-label="Try one-click interactive demo room"
+                style={{ padding: '8px 16px', fontSize: '0.92rem' }}
+              >
+                {demoLoading ? 'Setting up demo room…' : '✦ Try Interactive Demo (1 click)'}
+              </button>
+              {publicStats && publicStats.totalRooms > 0 && (
+                <span className="font-mono" style={{ fontSize: '0.76rem', color: '#6D5E52' }}>
+                  {publicStats.totalRooms} rooms · {publicStats.totalLetters} letters ·{' '}
+                  {publicStats.totalWords.toLocaleString()} words
+                </span>
+              )}
+            </div>
           </div>
         </div>
       </div>
@@ -367,6 +420,32 @@ export function OnboardingGate({
                   className="stationery-input font-mono"
                 />
               </label>
+
+              <div>
+                <div style={{ fontSize: '0.9rem', color: '#5E5046', marginBottom: 6 }}>
+                  When does your 14-day calendar start?
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                  <button
+                    type="button"
+                    onClick={() => setScheduleMode('today')}
+                    className={scheduleMode === 'today' ? 'btn-gold' : 'btn-paper'}
+                    aria-pressed={scheduleMode === 'today'}
+                    style={{ fontSize: '0.88rem', padding: '8px 10px' }}
+                  >
+                    ✦ Start Today (14d)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setScheduleMode('christmas')}
+                    className={scheduleMode === 'christmas' ? 'btn-gold' : 'btn-paper'}
+                    aria-pressed={scheduleMode === 'christmas'}
+                    style={{ fontSize: '0.88rem', padding: '8px 10px' }}
+                  >
+                    ❄ Christmas (Dec 11)
+                  </button>
+                </div>
+              </div>
 
               <div>
                 <div style={{ fontSize: '0.9rem', color: '#5E5046', marginBottom: 6 }}>
