@@ -10,8 +10,10 @@ import { GET as getDay } from '@/app/api/days/[dayIndex]/route';
 import { POST as sealDay } from '@/app/api/days/[dayIndex]/seal/route';
 import { POST as createPick } from '@/app/api/picks/route';
 import { POST as submitGuess } from '@/app/api/picks/[pickId]/guess/route';
+import { POST as submitQuiz } from '@/app/api/quiz/[letterId]/route';
 import { GET as getLetter } from '@/app/api/letters/[letterId]/route';
 import { POST as submitReport } from '@/app/api/letters/[letterId]/report/route';
+import { GET as getAlbum } from '@/app/api/album/route';
 import { POST as submitThanks } from '@/app/api/reports/[reportId]/thanks/route';
 import { resetRateLimits } from '@/lib/rateLimit';
 import { setDevSimulatedTime } from '@/lib/time';
@@ -106,7 +108,7 @@ describe('Night Post server locking & API rules', () => {
   it('hides future prompts completely before their day opens', async () => {
     setDevSimulatedTime('2026-12-11T10:00:00+07:00');
 
-    // Day 1 is open on Dec 11
+    // Day 1 is open on Dec 11 (Long level: 120w, 15m, no server-only tag leaked)
     const d1 = await getDay(
       new Request('http://localhost/api/days/1', { headers: { cookie: linhCookie } }),
       { params: Promise.resolve({ dayIndex: '1' }) }
@@ -114,6 +116,10 @@ describe('Night Post server locking & API rules', () => {
     expect(d1.status).toBe(200);
     const d1Json = await d1.json();
     expect(d1Json.prompt.greeting).toBe('Dear Mei,');
+    expect(d1Json.prompt.level).toBe('long');
+    expect(d1Json.prompt.minWords).toBe(120);
+    expect(d1Json.prompt.timeMinutes).toBe(15);
+    expect(d1Json.prompt.tag).toBeUndefined();
 
     // Day 2 is NOT open on Dec 11
     const d2 = await getDay(
@@ -125,17 +131,17 @@ describe('Night Post server locking & API rules', () => {
     expect(d2Text).not.toContain('pie chart');
   });
 
-  it('enforces 150-word minimum, stamp, secret word, and sealing deadlines', async () => {
+  it('enforces length levels (120w Day 1, 80w Day 2), Day 2-14 reading quiz validation, and sealing deadlines', async () => {
     setDevSimulatedTime('2026-12-12T14:00:00+07:00');
 
-    // 149 words MUST be rejected even via direct API call
+    // Day 1 (long: 120 words): 119 words MUST be rejected
     const shortRes = await sealDay(
       new Request('http://localhost/api/days/1/seal', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', cookie: linhCookie },
         body: JSON.stringify({
           greeting: 'Dear Mei,',
-          body: makeWords(149),
+          body: makeWords(119),
           secretWord: 'Candy Cane',
           stampDataUrl: samplePngDataUrl,
           lieIndex: 2,
@@ -146,14 +152,14 @@ describe('Night Post server locking & API rules', () => {
     );
     expect(shortRes.status).toBe(400);
 
-    // Valid Day 1 letter seals cleanly without requiring checklist ticks
+    // Day 1 seals cleanly WITHOUT a reading check quiz (>= 120 words)
     const ok1 = await sealDay(
       new Request('http://localhost/api/days/1/seal', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', cookie: linhCookie },
         body: JSON.stringify({
           greeting: 'Dear Mei,',
-          body: makeWords(152),
+          body: makeWords(122),
           secretWord: 'Candy Cane',
           stampDataUrl: samplePngDataUrl,
           lieIndex: 1,
@@ -165,17 +171,97 @@ describe('Night Post server locking & API rules', () => {
     expect(ok1.status).toBe(201);
     linhDay1LetterId = (await ok1.json()).letterId;
 
-    // Valid Day 2 letter seals cleanly
+    const day2Body = makeWords(84);
+
+    // Day 2 (short: 80 words): 79 words rejected
+    const day2TooShort = await sealDay(
+      new Request('http://localhost/api/days/2/seal', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', cookie: linhCookie },
+        body: JSON.stringify({
+          greeting: '',
+          body: makeWords(79),
+          secretWord: 'tree',
+          stampDataUrl: samplePngDataUrl,
+          quiz: {
+            question: 'What was the biggest part of the writer’s chart?',
+            options: ['Sleeping in', 'Studying hard', 'Scrolling online', 'Walking outside'],
+            correctIndex: 1,
+          },
+        }),
+      }),
+      { params: Promise.resolve({ dayIndex: '2' }) }
+    );
+    expect(day2TooShort.status).toBe(400);
+
+    // Day 2 fails without a quiz
+    const day2NoQuiz = await sealDay(
+      new Request('http://localhost/api/days/2/seal', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', cookie: linhCookie },
+        body: JSON.stringify({
+          greeting: '',
+          body: day2Body,
+          secretWord: 'tree',
+          stampDataUrl: samplePngDataUrl,
+        }),
+      }),
+      { params: Promise.resolve({ dayIndex: '2' }) }
+    );
+    expect(day2NoQuiz.status).toBe(400);
+
+    // Day 2 fails with < 4 options, duplicate options, bad correctIndex, or evidence outside body
+    for (const badQuiz of [
+      { question: 'Why did the writer pick this?', options: ['One', 'Two', 'Three'], correctIndex: 0 },
+      { question: 'Why did the writer pick this?', options: ['Same', 'same', 'Other', 'Last'], correctIndex: 0 },
+      { question: 'Why did the writer pick this?', options: ['One', 'Two', 'Three', 'Four'], correctIndex: 4 },
+      {
+        question: 'Why did the writer pick this?',
+        options: ['One', 'Two', 'Three', 'Four'],
+        correctIndex: 0,
+        evidenceStart: 0,
+        evidenceEnd: day2Body.length + 50,
+      },
+    ]) {
+      const res = await sealDay(
+        new Request('http://localhost/api/days/2/seal', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', cookie: linhCookie },
+          body: JSON.stringify({
+            greeting: '',
+            body: day2Body,
+            secretWord: 'tree',
+            stampDataUrl: samplePngDataUrl,
+            quiz: badQuiz,
+          }),
+        }),
+        { params: Promise.resolve({ dayIndex: '2' }) }
+      );
+      expect(res.status).toBe(400);
+    }
+
+    // Valid Day 2 letter seals cleanly with complete 4-option reading check + evidence
     const ok2 = await sealDay(
       new Request('http://localhost/api/days/2/seal', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', cookie: linhCookie },
         body: JSON.stringify({
           greeting: '',
-          body: makeWords(160),
-          checklist: [true, true, true],
+          body: day2Body,
           secretWord: 'tree',
           stampDataUrl: samplePngDataUrl,
+          quiz: {
+            question: 'According to the writer, which section stood out most?',
+            options: [
+              'Studying for IELTS',
+              'Sleeping in late',
+              'Cooking hot noodles',
+              'Walking in snow',
+            ],
+            correctIndex: 0,
+            evidenceStart: 0,
+            evidenceEnd: 24,
+          },
         }),
       }),
       { params: Promise.resolve({ dayIndex: '2' }) }
@@ -190,10 +276,14 @@ describe('Night Post server locking & API rules', () => {
         headers: { 'Content-Type': 'application/json', cookie: linhCookie },
         body: JSON.stringify({
           greeting: 'Dear Friend,',
-          body: makeWords(155),
-          checklist: [true, true, true],
+          body: makeWords(90),
           secretWord: 'mitten',
           stampDataUrl: samplePngDataUrl,
+          quiz: {
+            question: 'What is the main idea of this letter?',
+            options: ['Warm tea', 'Cold wind', 'Red scarf', 'Green tree'],
+            correctIndex: 0,
+          },
         }),
       }),
       { params: Promise.resolve({ dayIndex: '3' }) }
@@ -384,7 +474,7 @@ describe('Night Post server locking & API rules', () => {
     expect(blockedPick.status).toBe(403);
     expect((await blockedPick.json()).error).toContain('Finish your report on letter #1 first');
 
-    // Short comment (< 30 words) rejected
+    // Short comment (< 20 words) rejected
     const badReport = await submitReport(
       new Request(`http://localhost/api/letters/${linhDay1LetterId}/report`, {
         method: 'POST',
@@ -396,14 +486,14 @@ describe('Night Post server locking & API rules', () => {
           gra: 6.5,
           favouriteStart: 0,
           favouriteEnd: 15,
-          comment: 'Too short comment here.',
+          comment: makeWords(19),
         }),
       }),
       { params: Promise.resolve({ letterId: linhDay1LetterId }) }
     );
     expect(badReport.status).toBe(400);
 
-    // Valid report succeeds and rounds 6.75 -> 7.0
+    // Valid report succeeds (>= 20 words) and rounds 6.75 -> 7.0
     const goodReport = await submitReport(
       new Request(`http://localhost/api/letters/${linhDay1LetterId}/report`, {
         method: 'POST',
@@ -416,7 +506,7 @@ describe('Night Post server locking & API rules', () => {
           favouriteStart: 0,
           favouriteEnd: 24,
           corrections: [{ start: 0, end: 7, suggestion: 'snowy', note: 'cosy adjective' }],
-          comment: makeWords(35),
+          comment: makeWords(22),
           sticker: 'hot_cocoa',
         }),
       }),
@@ -458,5 +548,150 @@ describe('Night Post server locking & API rules', () => {
       })
     );
     expect(dec26Pick.status).toBe(201);
+    const pickDay2Id = (await dec26Pick.json()).pickId;
+
+    // Before solving Day 2, Mei cannot see any quiz info
+    const preSolve = await getLetter(
+      new Request(`http://localhost/api/letters/${linhDay2LetterId}`, { headers: { cookie: meiCookie } }),
+      { params: Promise.resolve({ letterId: linhDay2LetterId }) }
+    );
+    const preSolveJson = await preSolve.json();
+    expect(preSolveJson.canRead).toBe(false);
+    expect(preSolveJson.quiz).toBeUndefined();
+
+    // Solve Day 2 stamp ("trees" matches "tree")
+    resetRateLimits();
+    const solve2 = await submitGuess(
+      new Request(`http://localhost/api/picks/${pickDay2Id}/guess`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', cookie: meiCookie },
+        body: JSON.stringify({ guess: 'trees' }),
+      }),
+      { params: Promise.resolve({ pickId: pickDay2Id }) }
+    );
+    expect((await solve2.json()).correct).toBe(true);
+
+    // 1) Reader cannot fetch correct answer or evidence before answering, and shuffled order is stable across reloads
+    const read1 = await (
+      await getLetter(
+        new Request(`http://localhost/api/letters/${linhDay2LetterId}`, { headers: { cookie: meiCookie } }),
+        { params: Promise.resolve({ letterId: linhDay2LetterId }) }
+      )
+    ).json();
+    const read2 = await (
+      await getLetter(
+        new Request(`http://localhost/api/letters/${linhDay2LetterId}`, { headers: { cookie: meiCookie } }),
+        { params: Promise.resolve({ letterId: linhDay2LetterId }) }
+      )
+    ).json();
+
+    expect(read1.quiz.answered).toBe(false);
+    expect(read1.quiz.options).toEqual(read2.quiz.options);
+    expect(read1.quiz.correctDisplayIndex).toBeUndefined();
+    expect(read1.quiz.evidence).toBeUndefined();
+    expect(read1.quiz.choice).toBeUndefined();
+
+    // 2) Author does NOT see reader result before reader answers
+    const authorBefore = await (
+      await getLetter(
+        new Request(`http://localhost/api/letters/${linhDay2LetterId}`, { headers: { cookie: linhCookie } }),
+        { params: Promise.resolve({ letterId: linhDay2LetterId }) }
+      )
+    ).json();
+    expect(authorBefore.quiz.answered).toBe(false);
+    expect(authorBefore.quiz.choice).toBeUndefined();
+
+    // 3) Report is blocked until reading check is answered (403 "Answer the reading check first")
+    const blockedReport = await submitReport(
+      new Request(`http://localhost/api/letters/${linhDay2LetterId}/report`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', cookie: meiCookie },
+        body: JSON.stringify({
+          ta: 8.0,
+          cc: 8.0,
+          lr: 8.0,
+          gra: 8.0,
+          favouriteStart: 0,
+          favouriteEnd: 20,
+          comment: makeWords(24),
+        }),
+      }),
+      { params: Promise.resolve({ letterId: linhDay2LetterId }) }
+    );
+    expect(blockedReport.status).toBe(403);
+    expect((await blockedReport.json()).error).toBe('Answer the reading check first');
+
+    // 4) Find the display index of the true answer ("Studying for IELTS") and submit it
+    const correctDisplayIdx = (read1.quiz.options as string[]).indexOf('Studying for IELTS');
+    expect(correctDisplayIdx).toBeGreaterThanOrEqual(0);
+
+    const quizRes = await submitQuiz(
+      new Request(`http://localhost/api/quiz/${linhDay2LetterId}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', cookie: meiCookie },
+        body: JSON.stringify({ choice: correctDisplayIdx }),
+      }),
+      { params: Promise.resolve({ letterId: linhDay2LetterId }) }
+    );
+    expect(quizRes.status).toBe(200);
+    const quizJson = await quizRes.json();
+    expect(quizJson.correct).toBe(true);
+    expect(quizJson.correctDisplayIndex).toBe(correctDisplayIdx);
+    expect(quizJson.evidence).toEqual({ start: 0, end: 24 });
+
+    // 5) Second attempt is strictly rejected with 403 "Already answered"
+    const secondAttempt = await submitQuiz(
+      new Request(`http://localhost/api/quiz/${linhDay2LetterId}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', cookie: meiCookie },
+        body: JSON.stringify({ choice: 0 }),
+      }),
+      { params: Promise.resolve({ letterId: linhDay2LetterId }) }
+    );
+    expect(secondAttempt.status).toBe(403);
+    expect((await secondAttempt.json()).error).toBe('Already answered');
+
+    // 6) Author now sees Mei's reading check result!
+    const authorAfter = await (
+      await getLetter(
+        new Request(`http://localhost/api/letters/${linhDay2LetterId}`, { headers: { cookie: linhCookie } }),
+        { params: Promise.resolve({ letterId: linhDay2LetterId }) }
+      )
+    ).json();
+    expect(authorAfter.quiz.answered).toBe(true);
+    expect(authorAfter.quiz.correct).toBe(true);
+    expect(authorAfter.quiz.chosenLetter).toBe('A');
+    expect(authorAfter.quiz.readerName).toBe('Mei');
+
+    // 7) Report now succeeds after answering reading check
+    const unlockedReport = await submitReport(
+      new Request(`http://localhost/api/letters/${linhDay2LetterId}/report`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', cookie: meiCookie },
+        body: JSON.stringify({
+          ta: 8.0,
+          cc: 7.5,
+          lr: 8.0,
+          gra: 7.5,
+          favouriteStart: 0,
+          favouriteEnd: 20,
+          comment: makeWords(24),
+        }),
+      }),
+      { params: Promise.resolve({ letterId: linhDay2LetterId }) }
+    );
+    expect(unlockedReport.status).toBe(201);
+
+    // 8) Album stats accurately count Mei's reading check score (1 / 1 correct)
+    const albumRes = await getAlbum(
+      new Request('http://localhost/api/album', { headers: { cookie: meiCookie } })
+    );
+    expect(albumRes.status).toBe(200);
+    const albumJson = await albumRes.json();
+    expect(albumJson.stats.myReadingCheck).toEqual({
+      correct: 1,
+      total: 1,
+      byDay: [{ dayIndex: 2, correct: true }],
+    });
   });
 });

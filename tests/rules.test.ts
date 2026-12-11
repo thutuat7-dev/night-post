@@ -2,11 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { hashSecretWord, verifySecretWord } from '@/lib/cryptoHelpers';
 import {
   buildHintPattern,
+  buildShuffledQuizOrder,
   calculateOverallBand,
+  computeWordOverlapRatio,
   countWords,
   extractSecretHints,
   isValidBand,
   normalizeSecretWord,
+  validateReadingQuiz,
 } from '@/lib/rules';
 import {
   ORNAMENT_HEIGHT,
@@ -87,5 +90,70 @@ describe('Night Post domain rules', () => {
         expect(overlaps, `Spots ${i} and ${j} overlap (dx=${dx.toFixed(1)}, dy=${dy.toFixed(1)})`).toBe(false);
       }
     }
+  });
+
+  it('validates reading check questions, options, paraphrase overlap, and deterministic shuffle', () => {
+    const valid = validateReadingQuiz(
+      {
+        question: 'Why did the writer enjoy this winter evening?',
+        options: ['Warm cocoa by the window', 'A loud alarm clock', 'Missing the last bus', 'Losing a mitten'],
+        correctIndex: 0,
+        evidenceStart: 0,
+        evidenceEnd: 24,
+      },
+      200
+    );
+    expect(valid.ok).toBe(true);
+
+    // Optional evidence is allowed
+    const withoutEvidence = validateReadingQuiz(
+      {
+        question: 'What is the main idea of this note?',
+        options: ['A cozy holiday snack', 'A summer beach trip', 'A science exam', 'A new bicycle'],
+        correctIndex: 0,
+        evidenceStart: null,
+        evidenceEnd: null,
+      },
+      200
+    );
+    expect(withoutEvidence.ok).toBe(true);
+
+    // Duplicate options (case-insensitive) fail
+    const dup = validateReadingQuiz(
+      {
+        question: 'Which statement is TRUE about the letter?',
+        options: ['Hot tea', 'hot tea', 'Cold rain', 'Warm scarf'],
+        correctIndex: 0,
+      },
+      200
+    );
+    expect(dup.ok).toBe(false);
+
+    // Evidence outside body fails
+    const badEv = validateReadingQuiz(
+      {
+        question: 'Which statement is TRUE about the letter?',
+        options: ['Hot tea', 'Warm bread', 'Cold rain', 'Warm scarf'],
+        correctIndex: 0,
+        evidenceStart: 10,
+        evidenceEnd: 250,
+      },
+      200
+    );
+    expect(badEv.ok).toBe(false);
+
+    // Paraphrase overlap ratio > 0.6 detects near-copy
+    expect(
+      computeWordOverlapRatio(
+        'Warm cocoa beside the snowy window',
+        'I drank warm cocoa beside the snowy window tonight.'
+      )
+    ).toBeGreaterThan(0.6);
+
+    // Deterministic shuffle is stable for same (letterId, readerId)
+    const o1 = buildShuffledQuizOrder('letter-1', 'reader-A');
+    const o2 = buildShuffledQuizOrder('letter-1', 'reader-A');
+    expect(o1).toEqual(o2);
+    expect([...o1].sort()).toEqual([0, 1, 2, 3]);
   });
 });
