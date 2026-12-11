@@ -501,7 +501,7 @@ export function NightPostApp({ initialRoomCode = '' }: { initialRoomCode?: strin
                         className="btn-gold"
                         onClick={() => setReadingLetterId(b.letterId)}
                       >
-                        New note on Day {b.dayIndex} · Score {b.overall.toFixed(1)} ✉
+                        New reply on Day {b.dayIndex} ✉
                       </button>
                     ))}
 
