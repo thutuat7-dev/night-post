@@ -72,20 +72,29 @@ export async function saveStampWithThumbnail(
   return { stampPath, thumbPath };
 }
 
+/**
+ * Always returns a first-party HMAC-signed URL (/api/stamps/...) so browsers
+ * (including users in Mainland China) never need direct access to *.supabase.co.
+ */
 export async function getSignedStampUrl(
   pathKey: string | null | undefined,
   roomId: string
 ): Promise<string | null> {
   if (!pathKey) return null;
-  const supa = getSupabaseStoreIfEnabled();
-  if (supa) {
-    const { data, error } = await supa.getClient().storage.from(BUCKET).createSignedUrl(pathKey, 3600);
-    if (error || !data?.signedUrl) return null;
-    return data.signedUrl;
-  }
   const expiresAt = Date.now() + 60 * 60 * 1000;
   const token = createStampSignToken(pathKey, roomId, expiresAt);
   return `/api/stamps/${pathKey}?token=${encodeURIComponent(token)}`;
+}
+
+export async function readStampFile(pathKey: string): Promise<Buffer | null> {
+  const supa = getSupabaseStoreIfEnabled();
+  if (supa) {
+    const { data, error } = await supa.getClient().storage.from(BUCKET).download(pathKey);
+    if (error || !data) return null;
+    const arrayBuf = await data.arrayBuffer();
+    return Buffer.from(arrayBuf);
+  }
+  return readLocalStampFile(pathKey);
 }
 
 export function readLocalStampFile(pathKey: string): Buffer | null {

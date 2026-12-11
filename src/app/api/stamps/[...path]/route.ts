@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getSessionFromRequest, verifyStampSignToken } from '@/lib/auth';
-import { readLocalStampFile } from '@/lib/storage';
+import { readStampFile } from '@/lib/storage';
 
 export async function GET(
   req: Request,
@@ -25,7 +25,7 @@ export async function GET(
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
   }
 
-  const buffer = readLocalStampFile(pathKey);
+  const buffer = await readStampFile(pathKey);
   if (!buffer) {
     return NextResponse.json({ error: 'Not found' }, { status: 404 });
   }
