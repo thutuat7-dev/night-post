@@ -266,32 +266,36 @@ export function PuppyHouseCalendar({
                 strokeLinecap="round"
               />
             ))}
-            <g className="animate-santa-climb" transform="translate(115, 168)">
-              <ellipse cx="-14" cy="-6" rx="13" ry="15" fill="#2E6A4E" stroke="#382E28" strokeWidth="1.5" />
-              <path d="M -22 -16 L -12 -24 L -5 -15" fill="#E4B24A" />
-              <circle cx="-2" cy="14" r="4.5" fill="#2B211C" />
-              <circle cx="8" cy="8" r="4.5" fill="#2B211C" />
-              <ellipse cx="2" cy="-2" rx="11" ry="12" fill="#C8443C" />
-              <rect x="-8" y="4" width="20" height="4" rx="2" fill="#FDFBF4" />
-              <circle cx="14" cy="-10" r="4" fill="#FDFBF4" />
-              <circle cx="10" cy="-18" r="4" fill="#FDFBF4" />
-              <circle cx="5" cy="-17" r="8" fill="#F6D3BC" />
-              <ellipse cx="6" cy="-13" rx="6" ry="4.5" fill="#FDFBF4" />
-              <path d="M -3 -21 Q 5 -36 16 -24 L 13 -19 Z" fill="#C8443C" />
-              <circle cx="-4" cy="-23" r="3.5" fill="#FDFBF4" />
+            <g transform="translate(115, 168)">
+              <g className="animate-santa-climb">
+                <ellipse cx="-14" cy="-6" rx="13" ry="15" fill="#2E6A4E" stroke="#382E28" strokeWidth="1.5" />
+                <path d="M -22 -16 L -12 -24 L -5 -15" fill="#E4B24A" />
+                <circle cx="-2" cy="14" r="4.5" fill="#2B211C" />
+                <circle cx="8" cy="8" r="4.5" fill="#2B211C" />
+                <ellipse cx="2" cy="-2" rx="11" ry="12" fill="#C8443C" />
+                <rect x="-8" y="4" width="20" height="4" rx="2" fill="#FDFBF4" />
+                <circle cx="14" cy="-10" r="4" fill="#FDFBF4" />
+                <circle cx="10" cy="-18" r="4" fill="#FDFBF4" />
+                <circle cx="5" cy="-17" r="8" fill="#F6D3BC" />
+                <ellipse cx="6" cy="-13" rx="6" ry="4.5" fill="#FDFBF4" />
+                <path d="M -3 -21 Q 5 -36 16 -24 L 13 -19 Z" fill="#C8443C" />
+                <circle cx="-4" cy="-23" r="3.5" fill="#FDFBF4" />
+              </g>
             </g>
           </g>
 
           {/* Roof ridge walking Santa with lantern */}
-          <g className="animate-santa-walk" filter="url(#crayon-wobble)">
+          <g filter="url(#crayon-wobble)">
             <g transform="translate(492, 52)">
-              <circle cx="16" cy="-2" r="14" fill="url(#roof-bulb-glow)" />
-              <rect x="13" y="-6" width="6" height="8" rx="2" fill="#FFE694" stroke="#8F5D3C" strokeWidth="1.2" />
-              <circle cx="0" cy="-14" r="6" fill="#F6D3BC" />
-              <ellipse cx="1" cy="-11" rx="5" ry="4" fill="#FDFBF4" />
-              <path d="M -6 -17 Q 0 -29 8 -19 Z" fill="#C8443C" />
-              <ellipse cx="0" cy="-2" rx="8" ry="9" fill="#C8443C" />
-              <line x1="6" y1="-4" x2="14" y2="-4" stroke="#C8443C" strokeWidth="3.5" strokeLinecap="round" />
+              <g className="animate-santa-walk">
+                <circle cx="16" cy="-2" r="14" fill="url(#roof-bulb-glow)" />
+                <rect x="13" y="-6" width="6" height="8" rx="2" fill="#FFE694" stroke="#8F5D3C" strokeWidth="1.2" />
+                <circle cx="0" cy="-14" r="6" fill="#F6D3BC" />
+                <ellipse cx="1" cy="-11" rx="5" ry="4" fill="#FDFBF4" />
+                <path d="M -6 -17 Q 0 -29 8 -19 Z" fill="#C8443C" />
+                <ellipse cx="0" cy="-2" rx="8" ry="9" fill="#C8443C" />
+                <line x1="6" y1="-4" x2="14" y2="-4" stroke="#C8443C" strokeWidth="3.5" strokeLinecap="round" />
+              </g>
             </g>
           </g>
         </svg>
@@ -407,13 +411,13 @@ export function PuppyHouseCalendar({
                       ? '3px dashed #F4CF67'
                       : hasPartnerLetter
                         ? '2.5px solid #FDFBF4'
-                        : '2px dashed rgba(253,251,244,0.35)',
+                        : '2px dashed rgba(122, 96, 74, 0.38)',
                     background: !hasPartnerLetter
-                      ? '#DDD1BC'
+                      ? 'rgba(138, 114, 94, 0.2)'
                       : isPickedNow
                         ? '#C8443C'
                         : spec.crayonBg,
-                    color: !hasPartnerLetter ? '#8C7B6E' : '#FDFBF4',
+                    color: !hasPartnerLetter ? '#6F5B4C' : '#FDFBF4',
                     padding: '7px 9px',
                     display: 'flex',
                     flexDirection: 'column',
@@ -421,7 +425,7 @@ export function PuppyHouseCalendar({
                     justifyContent: 'space-between',
                     position: 'relative',
                     overflow: 'hidden',
-                    opacity: hasPartnerLetter ? 1 : 0.5,
+                    opacity: hasPartnerLetter ? 1 : 0.82,
                     boxShadow: isPickedNow
                       ? '0 0 0 3px rgba(244,207,103,0.65), 0 6px 16px rgba(180,52,44,0.4)'
                       : hasPartnerLetter
@@ -440,7 +444,7 @@ export function PuppyHouseCalendar({
                       fontWeight: hasPartnerLetter ? 900 : 500,
                       lineHeight: 1,
                       background: hasPartnerStamp ? 'rgba(56, 46, 40, 0.78)' : 'transparent',
-                      color: '#FDFBF4',
+                      color: hasPartnerLetter ? '#FDFBF4' : '#6F5B4C',
                       padding: hasPartnerStamp ? '2px 8px' : 0,
                       borderRadius: 999,
                       textShadow: hasPartnerLetter ? '0 2px 4px rgba(32,18,12,0.45)' : 'none',

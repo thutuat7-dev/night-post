@@ -405,7 +405,7 @@ a:focus-visible {
 /* Animated miniature Santas interacting with the Advent House roof */
 @keyframes santaClimb {
   0%, 100% { transform: translate(0px, 0px) rotate(-2deg); }
-  50% { transform: translate(6px, -16px) rotate(2deg); }
+  50% { transform: translate(11px, -17px) rotate(2deg); }
 }
 
 @keyframes santaChimneyPeek {
