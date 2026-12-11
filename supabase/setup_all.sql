@@ -120,3 +120,11 @@ ALTER TABLE public.picks
   ADD COLUMN IF NOT EXISTS quiz_choice smallint CHECK (quiz_choice IS NULL OR quiz_choice BETWEEN 0 AND 3),
   ADD COLUMN IF NOT EXISTS quiz_correct boolean,
   ADD COLUMN IF NOT EXISTS quiz_answered_at bigint;
+
+-- Topic Draft (room setup): both members pick topics once; server builds Days 2–13 schedule
+ALTER TABLE public.rooms
+  ADD COLUMN IF NOT EXISTS topic_schedule jsonb;
+
+ALTER TABLE public.members
+  ADD COLUMN IF NOT EXISTS topic_picks jsonb,
+  ADD COLUMN IF NOT EXISTS topic_picked_at timestamptz;

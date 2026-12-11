@@ -94,6 +94,15 @@ export class LocalFileStore implements NightPostStore {
     return db.rooms.find((r) => r.code.toUpperCase() === upper) || null;
   }
 
+  async setRoomTopicSchedule(roomId: string, schedule: string[]): Promise<RoomRecord> {
+    const db = readDb();
+    const idx = db.rooms.findIndex((r) => r.id === roomId);
+    if (idx === -1) throw new Error('Room not found');
+    db.rooms[idx] = { ...db.rooms[idx], topic_schedule: schedule };
+    writeDb(db);
+    return db.rooms[idx];
+  }
+
   async createMember(input: CreateMemberInput): Promise<MemberRecord> {
     const db = readDb();
     const member: MemberRecord = {
@@ -102,6 +111,8 @@ export class LocalFileStore implements NightPostStore {
       display_name: input.display_name,
       pin_hash: input.pin_hash,
       string_color: input.string_color,
+      topic_picks: null,
+      topic_picked_at: null,
       created_at: new Date().toISOString(),
     };
     db.members.push(member);
@@ -117,6 +128,23 @@ export class LocalFileStore implements NightPostStore {
   async listMembersByRoom(roomId: string): Promise<MemberRecord[]> {
     const db = readDb();
     return db.members.filter((m) => m.room_id === roomId);
+  }
+
+  async setMemberTopicPicks(
+    memberId: string,
+    picks: string[],
+    pickedAt: string
+  ): Promise<MemberRecord> {
+    const db = readDb();
+    const idx = db.members.findIndex((m) => m.id === memberId);
+    if (idx === -1) throw new Error('Member not found');
+    db.members[idx] = {
+      ...db.members[idx],
+      topic_picks: picks,
+      topic_picked_at: pickedAt,
+    };
+    writeDb(db);
+    return db.members[idx];
   }
 
   async getLetterById(id: string): Promise<LetterRecord | null> {

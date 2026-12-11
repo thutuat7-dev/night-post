@@ -12,7 +12,16 @@ export type PromptKind =
 
 export type LengthLevel = 'short' | 'long';
 
+export type TopicFormat = 'letter' | 'chart' | 'task2' | 'diary';
+
 export type TopicHeading = 'WRITING TASK 1' | 'WRITING TASK 2' | 'DIARY ENTRY';
+
+export interface ClientDraftTopic {
+  id: string;
+  teaser: string;
+  format: TopicFormat;
+  level: LengthLevel;
+}
 
 export type ReactionStickerId =
   | 'laughing_puppy'
@@ -45,6 +54,7 @@ export interface RoomRecord {
   code: string;
   start_at: string;
   unlock_at: string;
+  topic_schedule?: string[] | null; // 12 pool topic IDs for Days 2–13
   created_at: string;
 }
 
@@ -54,6 +64,8 @@ export interface MemberRecord {
   display_name: string;
   pin_hash: string;
   string_color: StringColor;
+  topic_picks?: string[] | null;
+  topic_picked_at?: string | null;
   created_at: string;
 }
 
@@ -271,6 +283,12 @@ export interface RoomStateResponse {
     reportId: string;
   }>;
   allOpenedBothSides?: boolean;
+  topicDraft?: {
+    needsDraft: boolean;
+    myPicked: boolean;
+    partnerPicked: boolean;
+    requiredCount: number;
+  };
   isDevMode: boolean;
   simulatedTimeIso: string | null;
 }

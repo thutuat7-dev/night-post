@@ -9,12 +9,16 @@ import {
 import { isDayOpen } from './time';
 import type {
   ChartTemplate,
+  ClientDraftTopic,
   ClientPrompt,
   LengthLevel,
   PromptKind,
+  TopicFormat,
   TopicHeading,
   TopicTips,
 } from './types';
+
+export const TOPIC_DRAFT_PICK_COUNT = 8;
 
 type TopicTag = 'partner' | 'self' | 'fun';
 
@@ -836,6 +840,131 @@ function hydrateTopic(
   };
 }
 
+const POOL_BY_ID = new Map<string, ServerTopicDefinition>(POOL_TOPICS.map((t) => [t.id, t]));
+
+export function getTopicFormat(kind: PromptKind): TopicFormat {
+  if (kind === 'letter') return 'letter';
+  if (kind === 'task2') return 'task2';
+  if (kind === 'diary') return 'diary';
+  return 'chart';
+}
+
+export function isValidPoolTopicId(id: string): boolean {
+  return POOL_BY_ID.has(id);
+}
+
+/**
+ * Returns ONLY the 28 pool teasers + format + length level for the Topic Draft UI.
+ * Strictly strips `tag` (partner/self/fun) and all full task details (situation, bullets,
+ * greeting, chartTemplate, tips) so nothing leaks before a day opens!
+ */
+export function getDraftPoolForClient(): ClientDraftTopic[] {
+  return POOL_TOPICS.map((t) => ({
+    id: t.id,
+    teaser: t.title,
+    format: getTopicFormat(t.kind),
+    level: t.level,
+  }));
+}
+
+/**
+ * Builds the 12-day schedule for Days 2–13 once BOTH members submit their Topic Draft picks:
+ * 1. Mutual picks (chosen by both members) go in first.
+ * 2. Remaining picks alternate fairly between Member A and Member B.
+ * 3. Any remaining slots up to 12 are filled from the unused pool prioritizing format & hidden-tag balance.
+ * 4. Orders the 12 topics so charts / Task 2 essays / diaries are spaced out nicely.
+ */
+export function buildDraftedSchedule(
+  roomId: string,
+  picksA: readonly string[],
+  picksB: readonly string[]
+): string[] {
+  const validA = Array.from(new Set(picksA.filter((id) => POOL_BY_ID.has(id))));
+  const validB = Array.from(new Set(picksB.filter((id) => POOL_BY_ID.has(id))));
+  const setA = new Set(validA);
+  const setB = new Set(validB);
+
+  const mutual = seededShuffle(
+    validA.filter((id) => setB.has(id)),
+    `${roomId}:draft-mutual`
+  );
+  const onlyA = seededShuffle(
+    validA.filter((id) => !setB.has(id)),
+    `${roomId}:draft-a`
+  );
+  const onlyB = seededShuffle(
+    validB.filter((id) => !setA.has(id)),
+    `${roomId}:draft-b`
+  );
+
+  const selected: string[] = [];
+  const chosenSet = new Set<string>();
+  const addId = (id: string) => {
+    if (selected.length >= 12 || chosenSet.has(id) || !POOL_BY_ID.has(id)) return;
+    chosenSet.add(id);
+    selected.push(id);
+  };
+
+  for (const id of mutual) addId(id);
+
+  // Alternate fairly between A's and B's solo picks
+  const maxSolo = Math.max(onlyA.length, onlyB.length);
+  for (let i = 0; i < maxSolo && selected.length < 12; i++) {
+    if (i < onlyA.length) addId(onlyA[i]);
+    if (i < onlyB.length) addId(onlyB[i]);
+  }
+
+  // If fewer than 12 unique picks combined (e.g. high overlap), fill from unused pool
+  if (selected.length < 12) {
+    const remaining = seededShuffle(
+      POOL_TOPICS.filter((t) => !chosenSet.has(t.id)),
+      `${roomId}:draft-fill`
+    );
+    // Prefer underrepresented formats & hidden tags
+    while (selected.length < 12 && remaining.length > 0) {
+      const formatCounts = new Map<TopicFormat, number>();
+      const tagCounts = new Map<TopicTag, number>();
+      for (const id of selected) {
+        const t = POOL_BY_ID.get(id)!;
+        const fmt = getTopicFormat(t.kind);
+        formatCounts.set(fmt, (formatCounts.get(fmt) || 0) + 1);
+        tagCounts.set(t.tag, (tagCounts.get(t.tag) || 0) + 1);
+      }
+      remaining.sort((x, y) => {
+        const fx = formatCounts.get(getTopicFormat(x.kind)) || 0;
+        const fy = formatCounts.get(getTopicFormat(y.kind)) || 0;
+        if (fx !== fy) return fx - fy;
+        const tx = tagCounts.get(x.tag) || 0;
+        const ty = tagCounts.get(y.tag) || 0;
+        return tx - ty;
+      });
+      const next = remaining.shift()!;
+      addId(next.id);
+    }
+  }
+
+  // Interleave the 12 selected topics so consecutive days avoid repeating the same non-letter format
+  const shuffledSelected = seededShuffle(selected, `${roomId}:draft-order`);
+  const ordered: string[] = [];
+  const pool = [...shuffledSelected];
+  while (pool.length > 0) {
+    const prevFmt = ordered.length > 0 ? getTopicFormat(POOL_BY_ID.get(ordered[ordered.length - 1])!.kind) : null;
+    const prevLong = ordered.length > 0 ? POOL_BY_ID.get(ordered[ordered.length - 1])!.level === 'long' : false;
+    let pickIdx = pool.findIndex((id) => {
+      const t = POOL_BY_ID.get(id)!;
+      const fmt = getTopicFormat(t.kind);
+      return fmt !== prevFmt && !(prevLong && t.level === 'long');
+    });
+    if (pickIdx === -1) {
+      pickIdx = pool.findIndex((id) => getTopicFormat(POOL_BY_ID.get(id)!.kind) !== prevFmt);
+    }
+    if (pickIdx === -1) pickIdx = 0;
+    ordered.push(pool.splice(pickIdx, 1)[0]);
+  }
+
+  return ordered;
+}
+
 /**
  * Returns the prompt ONLY if dayIndex is already open at server `now`.
  * Future days strictly return null so future prompts never leave the server.
@@ -846,12 +975,30 @@ export function getOpenPromptForDay(
   now: Date,
   penfriendName?: string | null,
   startAtIso = DEFAULT_START_AT,
-  roomId = 'night-post-default'
+  roomId = 'night-post-default',
+  topicSchedule?: string[] | null
 ): ClientPrompt | null {
   if (dayIndex < 1 || dayIndex > 14) return null;
   if (!isDayOpen(dayIndex, now, startAtIso)) {
     return null;
   }
+
+  if (dayIndex === 1) {
+    return hydrateTopic(FIXED_DAY_1, 1, penfriendName);
+  }
+  if (dayIndex === 14) {
+    return hydrateTopic(FIXED_DAY_14, 14, penfriendName);
+  }
+
+  // Days 2–13: use the room's drafted topic_schedule if present
+  if (Array.isArray(topicSchedule) && topicSchedule.length === 12) {
+    const id = topicSchedule[dayIndex - 2];
+    const drafted = id ? POOL_BY_ID.get(id) : undefined;
+    if (drafted) {
+      return hydrateTopic(drafted, dayIndex, penfriendName);
+    }
+  }
+
   const schedule = buildRoomSchedule(roomId);
   const topic = schedule[dayIndex - 1];
   if (!topic) return null;

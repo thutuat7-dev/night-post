@@ -82,6 +82,17 @@ export class SupabaseStore implements NightPostStore {
     return (data as RoomRecord) || null;
   }
 
+  async setRoomTopicSchedule(roomId: string, schedule: string[]): Promise<RoomRecord> {
+    const { data, error } = await this.client
+      .from('rooms')
+      .update({ topic_schedule: schedule })
+      .eq('id', roomId)
+      .select()
+      .single();
+    if (error) throw new Error(error.message);
+    return data as RoomRecord;
+  }
+
   async createMember(input: CreateMemberInput): Promise<MemberRecord> {
     const { data, error } = await this.client.from('members').insert(input).select().single();
     if (error) throw new Error(error.message);
@@ -102,6 +113,21 @@ export class SupabaseStore implements NightPostStore {
       .order('created_at', { ascending: true });
     if (error) throw new Error(error.message);
     return (data as MemberRecord[]) || [];
+  }
+
+  async setMemberTopicPicks(
+    memberId: string,
+    picks: string[],
+    pickedAt: string
+  ): Promise<MemberRecord> {
+    const { data, error } = await this.client
+      .from('members')
+      .update({ topic_picks: picks, topic_picked_at: pickedAt })
+      .eq('id', memberId)
+      .select()
+      .single();
+    if (error) throw new Error(error.message);
+    return data as MemberRecord;
   }
 
   async getLetterById(id: string): Promise<LetterRecord | null> {

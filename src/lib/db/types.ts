@@ -77,11 +77,13 @@ export interface NightPostStore {
   createRoom(input: CreateRoomInput): Promise<RoomRecord>;
   getRoomById(id: string): Promise<RoomRecord | null>;
   getRoomByCode(code: string): Promise<RoomRecord | null>;
+  setRoomTopicSchedule(roomId: string, schedule: string[]): Promise<RoomRecord>;
 
   // Members
   createMember(input: CreateMemberInput): Promise<MemberRecord>;
   getMemberById(id: string): Promise<MemberRecord | null>;
   listMembersByRoom(roomId: string): Promise<MemberRecord[]>;
+  setMemberTopicPicks(memberId: string, picks: string[], pickedAt: string): Promise<MemberRecord>;
 
   // Letters
   getLetterById(id: string): Promise<LetterRecord | null>;
