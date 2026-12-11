@@ -255,7 +255,16 @@ export function NightPostApp({ initialRoomCode = '' }: { initialRoomCode?: strin
         style={{ cursor: isOnHomeHouse ? 'pointer' : 'default' }}
       >
         {loading ? (
-          <div style={{ margin: '120px auto', textAlign: 'center', color: '#382E28', fontSize: '1.3rem', fontWeight: 700 }}>
+          <div
+            style={{
+              margin: '120px auto',
+              textAlign: 'center',
+              color: '#FDFBF4',
+              fontSize: '1.3rem',
+              fontWeight: 700,
+              textShadow: '0 2px 10px rgba(14, 22, 38, 0.65)',
+            }}
+          >
             Sharpening the crayons…
           </div>
         ) : !state ? (
