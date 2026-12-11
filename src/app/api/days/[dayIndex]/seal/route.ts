@@ -1,10 +1,10 @@
 import { NextResponse } from 'next/server';
-import { MIN_LETTER_WORDS } from '@/lib/config';
 import { getStore } from '@/lib/db';
 import { hashSecretWord } from '@/lib/cryptoHelpers';
 import {
   countWords,
   extractSecretHints,
+  validateReadingQuiz,
   validateSecretWordInput,
 } from '@/lib/rules';
 import { requireRoomAuth } from '@/lib/serverHelpers';
@@ -15,6 +15,7 @@ import {
 } from '@/lib/storage';
 import { isDayOpen, isWritingPhase } from '@/lib/time';
 import { getOpenPromptForDay } from '@/lib/topics';
+import type { LetterQuizInput } from '@/lib/types';
 
 export async function POST(
   req: Request,
@@ -55,32 +56,41 @@ export async function POST(
     stampDataUrl?: string;
     lieIndex?: number | null;
     lieFacts?: string[] | null;
-    quiz?: { question?: string; options?: string[]; answerIndex?: number } | null;
+    quiz?: Partial<LetterQuizInput> | null;
   };
 
-  const prompt = getOpenPromptForDay(dayIndex, now, partner?.display_name, room.start_at);
+  const prompt = getOpenPromptForDay(
+    dayIndex,
+    now,
+    partner?.display_name,
+    room.start_at,
+    room.id
+  );
+  if (!prompt) {
+    return NextResponse.json({ error: 'Prompt not available yet.' }, { status: 403 });
+  }
+
   const greeting =
     typeof payload.greeting === 'string' && payload.greeting.trim()
       ? payload.greeting.trim().slice(0, 120)
-      : prompt?.greeting || '';
+      : prompt.greeting || '';
 
   const bodyText = typeof payload.body === 'string' ? payload.body.trim() : '';
 
-  // Server-side word recount (strictly >= 150, excluding pre-filled greeting and punctuation-only tokens)
+  // Server-side word recount using the topic's length level (short: 80, long: 120)
   const wordCount = countWords(bodyText, greeting);
-  if (wordCount < MIN_LETTER_WORDS) {
+  if (wordCount < prompt.minWords) {
     return NextResponse.json(
       {
-        error: `Your letter needs at least ${MIN_LETTER_WORDS} words (currently ${wordCount}).`,
+        error: `Your letter needs at least ${prompt.minWords} words (currently ${wordCount}).`,
         wordCount,
+        minWords: prompt.minWords,
       },
       { status: 400 }
     );
   }
 
-  // Checklist is optional; store [true, true, true] on seal for DB schema compatibility
-
-  // Day 1: writer must mark which of the 4 facts is the lie
+  // Day 1: writer marks which of the 4 facts is the lie (NO reading quiz required)
   let lieIndex: number | null = null;
   let lieFacts: string[] | null = null;
   if (dayIndex === 1) {
@@ -101,6 +111,16 @@ export async function POST(
       const text = typeof rawFacts[i] === 'string' ? rawFacts[i].trim().slice(0, 160) : '';
       return text || `Fact #${i + 1}`;
     });
+  }
+
+  // Days 2–14: Reading check (4-option question) is required before sealing
+  let validatedQuiz: LetterQuizInput | null = null;
+  if (prompt.requiresReadingQuiz) {
+    const check = validateReadingQuiz(payload.quiz, bodyText.length);
+    if (!check.ok) {
+      return NextResponse.json({ error: check.error }, { status: 400 });
+    }
+    validatedQuiz = check.quiz;
   }
 
   // Validate secret word
@@ -130,29 +150,6 @@ export async function POST(
   const secretHash = hashSecretWord(secretWord);
   const { secretLen, hintFirst } = extractSecretHints(secretWord);
 
-  const rawQuiz = payload.quiz;
-  const quiz =
-    rawQuiz &&
-    typeof rawQuiz.question === 'string' &&
-    rawQuiz.question.trim() &&
-    Array.isArray(rawQuiz.options) &&
-    rawQuiz.options.filter((o) => typeof o === 'string' && o.trim()).length >= 2
-      ? {
-          question: rawQuiz.question.trim().slice(0, 200),
-          options: [
-            String(rawQuiz.options[0] || '').trim().slice(0, 120) || 'Option A',
-            String(rawQuiz.options[1] || '').trim().slice(0, 120) || 'Option B',
-            String(rawQuiz.options[2] || '').trim().slice(0, 120) || 'Option C',
-          ] as [string, string, string],
-          answerIndex:
-            typeof rawQuiz.answerIndex === 'number' &&
-            rawQuiz.answerIndex >= 0 &&
-            rawQuiz.answerIndex <= 2
-              ? Math.trunc(rawQuiz.answerIndex)
-              : 0,
-        }
-      : null;
-
   const sealed = await store.sealLetter({
     room_id: room.id,
     author_id: me.id,
@@ -169,7 +166,11 @@ export async function POST(
     hint_first: hintFirst,
     lie_index: lieIndex,
     lie_facts: lieFacts,
-    quiz,
+    quiz_question: validatedQuiz?.question ?? null,
+    quiz_options: validatedQuiz?.options ?? null,
+    quiz_correct: validatedQuiz?.correctIndex ?? null,
+    quiz_evidence_start: validatedQuiz?.evidenceStart ?? null,
+    quiz_evidence_end: validatedQuiz?.evidenceEnd ?? null,
     sealed_at: now.toISOString(),
     updated_at: now.toISOString(),
   });

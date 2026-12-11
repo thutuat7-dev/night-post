@@ -27,7 +27,13 @@ export async function GET(
     );
   }
 
-  const prompt = getOpenPromptForDay(dayIndex, now, partner?.display_name, room.start_at);
+  const prompt = getOpenPromptForDay(
+    dayIndex,
+    now,
+    partner?.display_name,
+    room.start_at,
+    room.id
+  );
   if (!prompt) {
     return NextResponse.json({ error: 'Prompt not available yet.' }, { status: 403 });
   }
@@ -38,6 +44,10 @@ export async function GET(
 
   // If draft: author may read and continue editing their own draft.
   if (myLetter && myLetter.status === 'draft') {
+    const hasDraftQuiz =
+      Boolean(myLetter.quiz_question) ||
+      (Array.isArray(myLetter.quiz_options) && myLetter.quiz_options.some((o) => Boolean(o)));
+
     return NextResponse.json({
       prompt,
       writingAllowed,
@@ -49,7 +59,16 @@ export async function GET(
         checklist: myLetter.checklist,
         lieIndex: myLetter.lie_index,
         lieFacts: myLetter.lie_facts || ['', '', '', ''],
-        quiz: myLetter.quiz ?? null,
+        quiz: hasDraftQuiz
+          ? {
+              question: myLetter.quiz_question || '',
+              options: myLetter.quiz_options || ['', '', '', ''],
+              correctIndex:
+                typeof myLetter.quiz_correct === 'number' ? myLetter.quiz_correct : 0,
+              evidenceStart: myLetter.quiz_evidence_start ?? null,
+              evidenceEnd: myLetter.quiz_evidence_end ?? null,
+            }
+          : null,
         updatedAt: myLetter.updated_at,
       },
     });

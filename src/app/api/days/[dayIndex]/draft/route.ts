@@ -45,11 +45,24 @@ export async function PUT(
     checklist?: [boolean, boolean, boolean];
     lieIndex?: number | null;
     lieFacts?: string[] | null;
-    quiz?: { question?: string; options?: string[]; answerIndex?: number } | null;
+    quiz?: {
+      question?: string;
+      options?: string[];
+      correctIndex?: number | null;
+      evidenceStart?: number | null;
+      evidenceEnd?: number | null;
+    } | null;
   };
 
-  const prompt = getOpenPromptForDay(dayIndex, now, partner?.display_name, room.start_at);
-  const greeting = typeof payload.greeting === 'string' ? payload.greeting.slice(0, 120) : (prompt?.greeting || '');
+  const prompt = getOpenPromptForDay(
+    dayIndex,
+    now,
+    partner?.display_name,
+    room.start_at,
+    room.id
+  );
+  const greeting =
+    typeof payload.greeting === 'string' ? payload.greeting.slice(0, 120) : prompt?.greeting || '';
   const bodyText = typeof payload.body === 'string' ? payload.body.slice(0, 20000) : '';
   const checklist: [boolean, boolean, boolean] =
     Array.isArray(payload.checklist) && payload.checklist.length === 3
@@ -69,23 +82,35 @@ export async function PUT(
       ? payload.lieFacts.slice(0, 4).map((f) => String(f || '').slice(0, 160))
       : null;
 
-  const rawQuiz = payload.quiz;
-  const quiz =
+  const rawQuiz = dayIndex >= 2 ? payload.quiz : null;
+  const quizQuestion =
     rawQuiz && typeof rawQuiz.question === 'string' && rawQuiz.question.trim()
-      ? {
-          question: rawQuiz.question.trim().slice(0, 200),
-          options: [
-            String(rawQuiz.options?.[0] || '').trim().slice(0, 120),
-            String(rawQuiz.options?.[1] || '').trim().slice(0, 120),
-            String(rawQuiz.options?.[2] || '').trim().slice(0, 120),
-          ] as [string, string, string],
-          answerIndex:
-            typeof rawQuiz.answerIndex === 'number' &&
-            rawQuiz.answerIndex >= 0 &&
-            rawQuiz.answerIndex <= 2
-              ? Math.trunc(rawQuiz.answerIndex)
-              : 0,
-        }
+      ? rawQuiz.question.slice(0, 260)
+      : null;
+  const quizOptions: [string, string, string, string] | null =
+    rawQuiz && Array.isArray(rawQuiz.options)
+      ? [
+          String(rawQuiz.options[0] || '').slice(0, 220),
+          String(rawQuiz.options[1] || '').slice(0, 220),
+          String(rawQuiz.options[2] || '').slice(0, 220),
+          String(rawQuiz.options[3] || '').slice(0, 220),
+        ]
+      : null;
+  const quizCorrect =
+    rawQuiz &&
+    typeof rawQuiz.correctIndex === 'number' &&
+    Number.isInteger(rawQuiz.correctIndex) &&
+    rawQuiz.correctIndex >= 0 &&
+    rawQuiz.correctIndex <= 3
+      ? rawQuiz.correctIndex
+      : null;
+  const quizEvidenceStart =
+    rawQuiz && typeof rawQuiz.evidenceStart === 'number' && Number.isInteger(rawQuiz.evidenceStart)
+      ? rawQuiz.evidenceStart
+      : null;
+  const quizEvidenceEnd =
+    rawQuiz && typeof rawQuiz.evidenceEnd === 'number' && Number.isInteger(rawQuiz.evidenceEnd)
+      ? rawQuiz.evidenceEnd
       : null;
 
   const wordCount = countWords(bodyText, greeting);
@@ -100,7 +125,11 @@ export async function PUT(
     checklist,
     lie_index: lieIndex,
     lie_facts: lieFacts,
-    quiz,
+    quiz_question: quizQuestion,
+    quiz_options: quizOptions,
+    quiz_correct: quizCorrect,
+    quiz_evidence_start: quizEvidenceStart,
+    quiz_evidence_end: quizEvidenceEnd,
     updated_at: now.toISOString(),
   });
 

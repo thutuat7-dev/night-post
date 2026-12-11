@@ -40,6 +40,18 @@ export async function POST(
     );
   }
 
+  // Days 2–14 with a reading check: must answer reading check before submitting report
+  if (
+    letter.day_index >= 2 &&
+    letter.quiz_question &&
+    (pick.quiz_answered_at === null || pick.quiz_answered_at === undefined)
+  ) {
+    return NextResponse.json(
+      { error: 'Answer the reading check first' },
+      { status: 403 }
+    );
+  }
+
   const existingReport = await store.getReportByLetter(letter.id);
   if (existingReport) {
     return NextResponse.json(

@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getStore } from '@/lib/db';
+import { buildClientReadingQuiz } from '@/lib/rules';
 import { requireRoomAuth } from '@/lib/serverHelpers';
 import { getSignedStampUrl } from '@/lib/storage';
 import { isUnlockPhase } from '@/lib/time';
@@ -50,7 +51,12 @@ export async function GET(req: Request) {
       ]);
 
       const prompt = canRead
-        ? getOpenPromptForDay(letter.day_index, now, recipient?.display_name, room.start_at)
+        ? getOpenPromptForDay(letter.day_index, now, recipient?.display_name, room.start_at, room.id)
+        : null;
+
+      const readerMember = pick ? memberMap.get(pick.reader_id) || recipient : recipient;
+      const quiz = canRead
+        ? buildClientReadingQuiz(letter, pick, me.id, readerMember?.display_name)
         : null;
 
       return {
@@ -69,6 +75,7 @@ export async function GET(req: Request) {
         greeting: canRead ? letter.greeting : null,
         body: canRead ? letter.body : null,
         secretPlain: canRead ? letter.secret_plain : null,
+        quiz,
         report: canRead ? report : null,
       };
     })
@@ -145,6 +152,30 @@ export async function GET(req: Request) {
     })
     .filter((f) => f.line.length > 0);
 
+  // 4) Reading check stats per member
+  const letterById = new Map(sealedLetters.map((l) => [l.id, l]));
+  const buildReadingCheckStats = (memberId: string | null) => {
+    if (!memberId) return { correct: 0, total: 0, byDay: [] as Array<{ dayIndex: number; correct: boolean }> };
+    const byDay = picks
+      .filter(
+        (p) =>
+          p.reader_id === memberId &&
+          p.quiz_answered_at !== null &&
+          p.quiz_answered_at !== undefined
+      )
+      .map((p) => {
+        const l = letterById.get(p.letter_id);
+        return l ? { dayIndex: l.day_index, correct: Boolean(p.quiz_correct) } : null;
+      })
+      .filter((x): x is { dayIndex: number; correct: boolean } => x !== null)
+      .sort((a, b) => a.dayIndex - b.dayIndex);
+    const correct = byDay.filter((d) => d.correct).length;
+    return { correct, total: byDay.length, byDay };
+  };
+
+  const myReadingCheck = buildReadingCheckStats(me.id);
+  const partnerReadingCheck = buildReadingCheckStats(partner?.id ?? null);
+
   // Finale check: when ALL sealed letters on both sides have been opened (and there is at least 1 letter per side, or all sealed > 0)
   const allCompleted =
     unlocked &&
@@ -167,6 +198,8 @@ export async function GET(req: Request) {
       avgBands,
       bandTimeline: myReceivedReports,
       favouriteLines,
+      myReadingCheck,
+      partnerReadingCheck,
     },
     allCompleted,
   });

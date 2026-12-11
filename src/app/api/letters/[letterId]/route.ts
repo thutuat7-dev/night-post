@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getStore } from '@/lib/db';
-import { buildHintPattern } from '@/lib/rules';
+import { buildClientReadingQuiz, buildHintPattern } from '@/lib/rules';
 import { requireRoomAuth } from '@/lib/serverHelpers';
 import { getSignedStampUrl } from '@/lib/storage';
 import { isUnlockPhase } from '@/lib/time';
@@ -89,8 +89,12 @@ export async function GET(
     letter.day_index,
     now,
     otherMember?.display_name,
-    room.start_at
+    room.start_at,
+    room.id
   );
+
+  const readerMember = pick ? members.find((m) => m.id === pick.reader_id) || otherMember : otherMember;
+  const quiz = buildClientReadingQuiz(letter, pick, me.id, readerMember?.display_name);
 
   return NextResponse.json({
     id: letter.id,
@@ -116,7 +120,7 @@ export async function GET(
           solvedAt: pick.solved_at,
           attempts: pick.attempts,
           lieGuess: pick.lie_guess,
-          quizGuess: pick.quiz_guess ?? null,
+          quizAnsweredAt: pick.quiz_answered_at ?? null,
         }
       : null,
     day1Lie:
@@ -129,18 +133,7 @@ export async function GET(
             readerGuess: pick?.lie_guess ?? null,
           }
         : null,
-    readingQuiz: letter.quiz
-      ? {
-          question: letter.quiz.question,
-          options: letter.quiz.options,
-          answerIndex:
-            letter.author_id === me.id ||
-            (pick?.quiz_guess !== null && pick?.quiz_guess !== undefined)
-              ? letter.quiz.answerIndex
-              : null,
-          readerGuess: pick?.quiz_guess ?? null,
-        }
-      : null,
+    quiz,
     report: report || null,
   });
 }
