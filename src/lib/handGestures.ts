@@ -150,16 +150,16 @@ export function classifyStrictHandGesture(lm: HandLandmark[]): GestureClassifica
     const pipDist = dist2(lm[pip], wrist);
     const mcpDist = dist2(lm[mcp], wrist);
     return (
-      pipAng <= 124 &&
-      (tipDist < pipDist * 1.04 || tipDist < mcpDist * 1.18) &&
-      tipDist < palmSize * 1.25
+      pipAng <= 130 &&
+      (tipDist < pipDist * 1.06 || tipDist < mcpDist * 1.22) &&
+      tipDist < palmSize * 1.3
     );
   };
 
-  const indexStraight = isStraight(5, 6, 7, 8, 152);
-  const middleStraight = isStraight(9, 10, 11, 12, 150);
-  const ringStraight = isStraight(13, 14, 15, 16, 148);
-  const pinkyStraight = isStraight(17, 18, 19, 20, 145);
+  const indexStraight = isStraight(5, 6, 7, 8, 148);
+  const middleStraight = isStraight(9, 10, 11, 12, 146);
+  const ringStraight = isStraight(13, 14, 15, 16, 144);
+  const pinkyStraight = isStraight(17, 18, 19, 20, 140);
 
   const indexCurled = isCurled(5, 6, 7, 8);
   const middleCurled = isCurled(9, 10, 11, 12);
@@ -167,24 +167,33 @@ export function classifyStrictHandGesture(lm: HandLandmark[]): GestureClassifica
   const pinkyCurled = isCurled(17, 18, 19, 20);
 
   const thumbOut =
-    dist2(lm[4], lm[17]) > dist2(lm[3], lm[17]) * 1.1 &&
-    dist2(lm[4], lm[5]) > palmSize * 0.44;
+    dist2(lm[4], lm[17]) > dist2(lm[3], lm[17]) * 1.08 &&
+    dist2(lm[4], lm[5]) > palmSize * 0.42;
   const thumbTucked =
-    dist2(lm[4], lm[6]) < palmSize * 0.72 ||
-    dist2(lm[4], lm[10]) < palmSize * 0.72 ||
-    dist2(lm[4], lm[9]) < palmSize * 0.68;
+    dist2(lm[4], lm[6]) < palmSize * 0.85 ||
+    dist2(lm[4], lm[10]) < palmSize * 0.85 ||
+    dist2(lm[4], lm[9]) < palmSize * 0.82 ||
+    dist2(lm[4], lm[5]) < palmSize * 0.78;
 
   const pinchRatio = dist2(lm[4], lm[8]) / palmSize;
   const vSpreadRatio = dist2(lm[8], lm[12]) / palmSize;
   const knuckleGap = Math.max(0.02, dist2(lm[5], lm[9]));
-  const hasClearVSpread = vSpreadRatio >= 0.38 && dist2(lm[8], lm[12]) >= knuckleGap * 1.45;
+  const hasClearVSpread = vSpreadRatio >= 0.36 && dist2(lm[8], lm[12]) >= knuckleGap * 1.4;
   const indexPointingUp = lm[8].y < lm[5].y - palmSize * 0.25;
+  const okExtendedCount =
+    (middleStraight ? 1 : 0) + (ringStraight ? 1 : 0) + (pinkyStraight ? 1 : 0);
 
   let gesture: StrictGesture = 'none';
 
   if (indexCurled && middleCurled && ringCurled && pinkyCurled && thumbTucked) {
     gesture = 'closed_fist';
-  } else if (pinchRatio <= 0.34 && middleStraight && ringStraight && pinkyStraight) {
+  } else if (
+    pinchRatio <= 0.42 &&
+    okExtendedCount >= 2 &&
+    !middleCurled &&
+    !ringCurled &&
+    !pinkyCurled
+  ) {
     gesture = 'ok_pinch';
   } else if (
     indexStraight &&
