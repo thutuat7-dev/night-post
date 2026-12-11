@@ -97,22 +97,16 @@ export function drawClimbingHarvestSanta(
   const blinking = Math.sin(realT * 1.45) > 0.968;
   const santaScale = clamp(Math.min(W, H) / 860, 0.85, 1.15);
 
-  // Target lock ring around nearest stamp
+  // Subtle golden highlight ring around the stamp directly under Santa (no sticky tether line!)
   if (santa.nearestOrn) {
     ctx.save();
     ctx.strokeStyle = '#FFE285';
-    ctx.lineWidth = 3;
+    ctx.lineWidth = 2.8;
     ctx.setLineDash([7, 5]);
     ctx.beginPath();
-    ctx.arc(santa.nearestScreenX, santa.nearestScreenY, 40 + Math.sin(realT * 6) * 3.5, 0, TAU);
+    ctx.arc(santa.nearestScreenX, santa.nearestScreenY, 36 + Math.sin(realT * 6) * 3, 0, TAU);
     ctx.stroke();
     ctx.setLineDash([]);
-    ctx.strokeStyle = 'rgba(255, 226, 133, 0.55)';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(sx, sy - 10);
-    ctx.lineTo(santa.nearestScreenX, santa.nearestScreenY);
-    ctx.stroke();
     ctx.restore();
   }
 
@@ -249,7 +243,7 @@ export function drawClimbingHarvestSanta(
     let handY = -14 + (santa.climbing ? (side === 1 ? climbWave * 14 : -climbWave * 14) : Math.sin(realT * 2.4 + side) * 3);
 
     if (santa.nearestOrn && side === reachSide && santa.reachP > 0.02) {
-      const clampDist = Math.min(54, Math.hypot(relTargetX - shX, relTargetY - shY));
+      const clampDist = Math.min(34, Math.hypot(relTargetX - shX, relTargetY - shY));
       const ang = Math.atan2(relTargetY - shY, relTargetX - shX);
       handX = lerp(handX, shX + Math.cos(ang) * clampDist, santa.reachP);
       handY = lerp(handY, shY + Math.sin(ang) * clampDist, santa.reachP);

@@ -345,11 +345,10 @@ export function AsciiHandTreeSpace({
       hoverPlacement = null;
 
       if (!camReady && stage >= 3) {
-        const hit = projectScreenPointToTreeCone(px, py, metrics, treeRot);
-        if (hit) {
-          santa.targetX = px;
-          santa.targetY = py;
-        }
+        // Keep Santa smoothly following the cursor across the whole tree region without sticking at edges
+        const padX = metrics.treeMaxR * 1.25;
+        santa.targetX = clamp(px, metrics.treeCx - padX, metrics.treeCx + padX);
+        santa.targetY = clamp(py, metrics.treeTipY, metrics.treeBaseY + 12);
       }
     }
 
@@ -590,13 +589,8 @@ export function AsciiHandTreeSpace({
       prevMs = nowMs;
       const realT = (nowMs - startMs) * 0.001;
 
-      // Gently slow/pause tree rotation when aiming or plucking with Santa so stamps don't spin away!
-      const isAimingSanta =
-        stage >= 3 &&
-        !placingIdRef.current &&
-        (Boolean(santa.nearestOrn) ||
-          (camReady && (currentGesture === 'ok_pinch' || currentGesture === 'closed_fist')));
-      rotSpeed = lerp(rotSpeed, isAimingSanta ? 0.02 : 0.24, clamp(dt * 5, 0, 1));
+      // Keep the 3D Christmas tree rotating continuously at all times so you actively steer Santa to pick stamps!
+      rotSpeed = lerp(rotSpeed, 0.24, clamp(dt * 4, 0, 1));
       treeRot += dt * rotSpeed;
 
       if (stage >= 1) growP = Math.min(1, growP + dt * 0.92);
@@ -649,7 +643,7 @@ export function AsciiHandTreeSpace({
         santa.pluckBounce = Math.max(0, santa.pluckBounce - dt * 2.2);
 
         let bestOrn: TreeOrnament | null = null;
-        let bestDist = 115;
+        let bestDist = 66;
         let bestX = 0;
         let bestY = 0;
         for (const p of projectedOrnaments) {
@@ -664,7 +658,7 @@ export function AsciiHandTreeSpace({
         santa.nearestOrn = bestOrn;
         santa.nearestScreenX = bestX;
         santa.nearestScreenY = bestY;
-        santa.reachP = lerp(santa.reachP, bestOrn ? 1 : 0, clamp(dt * 8, 0, 1));
+        santa.reachP = lerp(santa.reachP, bestOrn ? 0.65 : 0, clamp(dt * 10, 0, 1));
 
         if (camReady && bestOrn && currentGesture === 'closed_fist' && santa.pluckCooldown <= 0) {
           santa.pluckHoldSec += dt;
