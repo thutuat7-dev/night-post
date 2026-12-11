@@ -125,7 +125,7 @@ describe('Night Post server locking & API rules', () => {
     expect(d2Text).not.toContain('pie chart');
   });
 
-  it('enforces 150-word minimum, checklist, stamp, secret word, and sealing deadlines', async () => {
+  it('enforces 150-word minimum, stamp, secret word, and sealing deadlines', async () => {
     setDevSimulatedTime('2026-12-12T14:00:00+07:00');
 
     // 149 words MUST be rejected even via direct API call
@@ -136,7 +136,6 @@ describe('Night Post server locking & API rules', () => {
         body: JSON.stringify({
           greeting: 'Dear Mei,',
           body: makeWords(149),
-          checklist: [true, true, true],
           secretWord: 'Candy Cane',
           stampDataUrl: samplePngDataUrl,
           lieIndex: 2,
@@ -147,26 +146,7 @@ describe('Night Post server locking & API rules', () => {
     );
     expect(shortRes.status).toBe(400);
 
-    // Incomplete checklist rejected
-    const uncheckedRes = await sealDay(
-      new Request('http://localhost/api/days/1/seal', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', cookie: linhCookie },
-        body: JSON.stringify({
-          greeting: 'Dear Mei,',
-          body: makeWords(155),
-          checklist: [true, false, true],
-          secretWord: 'Candy Cane',
-          stampDataUrl: samplePngDataUrl,
-          lieIndex: 2,
-          lieFacts: ['F1', 'F2', 'F3', 'F4'],
-        }),
-      }),
-      { params: Promise.resolve({ dayIndex: '1' }) }
-    );
-    expect(uncheckedRes.status).toBe(400);
-
-    // Valid Day 1 letter seals cleanly
+    // Valid Day 1 letter seals cleanly without requiring checklist ticks
     const ok1 = await sealDay(
       new Request('http://localhost/api/days/1/seal', {
         method: 'POST',
@@ -174,7 +154,6 @@ describe('Night Post server locking & API rules', () => {
         body: JSON.stringify({
           greeting: 'Dear Mei,',
           body: makeWords(152),
-          checklist: [true, true, true],
           secretWord: 'Candy Cane',
           stampDataUrl: samplePngDataUrl,
           lieIndex: 1,

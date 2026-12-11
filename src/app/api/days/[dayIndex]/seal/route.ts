@@ -78,20 +78,7 @@ export async function POST(
     );
   }
 
-  // Checklist must be fully ticked
-  const checklist = payload.checklist;
-  if (
-    !Array.isArray(checklist) ||
-    checklist.length !== 3 ||
-    !checklist[0] ||
-    !checklist[1] ||
-    !checklist[2]
-  ) {
-    return NextResponse.json(
-      { error: 'Please tick all 3 task checklist boxes before sending.' },
-      { status: 400 }
-    );
-  }
+  // Checklist is optional; store [true, true, true] on seal for DB schema compatibility
 
   // Day 1: writer must mark which of the 4 facts is the lie
   let lieIndex: number | null = null;

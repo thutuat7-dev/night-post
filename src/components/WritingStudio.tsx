@@ -277,19 +277,16 @@ export function WritingStudio({
     setShowDrawAnim(false);
   }, [seenAnimKey]);
 
-  const allChecked = checklist[0] && checklist[1] && checklist[2];
   const day1LieReady = dayIndex !== 1 || (lieIndex !== null && lieIndex >= 0 && lieIndex <= 3);
   const wordsRemaining = Math.max(0, MIN_LETTER_WORDS - wordCount);
-  const readyForStamp = wordCount >= MIN_LETTER_WORDS && allChecked && day1LieReady;
+  const readyForStamp = wordCount >= MIN_LETTER_WORDS && day1LieReady;
 
   const puppySignText =
     wordsRemaining > 0
       ? `${wordsRemaining} more words`
-      : !allChecked
-        ? 'Tick all 3'
-        : !day1LieReady
-          ? 'Mark the lie'
-          : 'Ready!';
+      : !day1LieReady
+        ? 'Mark the lie'
+        : 'Ready!';
 
   const handleStampAndSend = async () => {
     setSendError(null);
@@ -313,7 +310,7 @@ export function WritingStudio({
         body: JSON.stringify({
           greeting: effectiveGreeting,
           body,
-          checklist,
+          checklist: [true, true, true],
           secretWord: trimmedSecret,
           stampDataUrl,
           lieIndex: dayIndex === 1 ? lieIndex : null,
@@ -506,49 +503,7 @@ export function WritingStudio({
             {/* Prompt content inline on cream paper (dark ink!) */}
             <PromptCard prompt={data.prompt} compact onDarkBg={false} />
 
-            {/* 3-Point Checklist */}
-            <section aria-label="Checklist" style={{ borderTop: '1px dashed rgba(139,123,109,0.35)', paddingTop: 14 }}>
-              <div style={{ fontSize: '0.88rem', color: '#C8443C', fontWeight: 800, marginBottom: 6 }}>
-                Checklist (tick all 3)
-              </div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-                {data.prompt.bullets.map((bullet, idx) => (
-                  <label
-                    key={idx}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'flex-start',
-                      gap: 10,
-                      cursor: 'pointer',
-                      minHeight: 36,
-                      padding: '5px 4px',
-                      borderRadius: 6,
-                      background: checklist[idx] ? 'rgba(46, 106, 78, 0.08)' : 'transparent',
-                      fontSize: '0.94rem',
-                      lineHeight: 1.4,
-                    }}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={checklist[idx]}
-                      onChange={(e) => {
-                        const next: [boolean, boolean, boolean] = [...checklist] as [
-                          boolean,
-                          boolean,
-                          boolean,
-                        ];
-                        next[idx] = e.target.checked;
-                        setChecklist(next);
-                      }}
-                      style={{ width: 18, height: 18, marginTop: 2, accentColor: '#2E6A4E', flexShrink: 0 }}
-                    />
-                    <span>{bullet}</span>
-                  </label>
-                ))}
-              </div>
-            </section>
-
-            {/* NEW: Optional 1-Question Fun Reading Check for your penfriend! */}
+            {/* Optional 1-Question Fun Reading Check for your penfriend! */}
             <section
               aria-label="Quick reading quiz"
               style={{ borderTop: '1px dashed rgba(139,123,109,0.35)', paddingTop: 14 }}
@@ -669,15 +624,12 @@ export function WritingStudio({
                 signText={puppySignText}
                 size={92}
               />
-              <div style={{ flex: 1, fontSize: '0.84rem', lineHeight: 1.55 }}>
-                <div style={{ color: wordsRemaining === 0 ? '#1C4B3F' : '#8E1F24' }}>
+              <div style={{ flex: 1, fontSize: '0.9rem', lineHeight: 1.55 }}>
+                <div style={{ color: wordsRemaining === 0 ? '#2E6A4E' : '#C8443C', fontWeight: 700 }}>
                   {wordsRemaining === 0 ? '✓' : '○'} {wordCount} / {MIN_LETTER_WORDS} words
                 </div>
-                <div style={{ color: allChecked ? '#1C4B3F' : '#8E1F24' }}>
-                  {allChecked ? '✓' : '○'} All 3 checklist points
-                </div>
                 {dayIndex === 1 && (
-                  <div style={{ color: day1LieReady ? '#1C4B3F' : '#8E1F24', fontWeight: day1LieReady ? 400 : 600 }}>
+                  <div style={{ color: day1LieReady ? '#2E6A4E' : '#C8443C', fontWeight: day1LieReady ? 500 : 700 }}>
                     {day1LieReady ? '✓' : '○'} Mark 1 fact as the lie
                   </div>
                 )}
@@ -795,14 +747,12 @@ export function WritingStudio({
                   gap: 12,
                 }}
               >
-                <span className="font-mono" style={{ fontSize: '0.8rem', color: readyForStamp ? '#1C4B3F' : '#8E1F24' }}>
+                <span style={{ fontSize: '0.92rem', fontWeight: 700, color: readyForStamp ? '#2E6A4E' : '#C8443C' }}>
                   {readyForStamp
-                    ? '✓ Ready! Draw your crayon stamp & set a secret word next.'
+                    ? '✓ Ready! Draw your stamp next.'
                     : wordsRemaining > 0
                       ? `${wordsRemaining} more words needed`
-                      : !allChecked
-                        ? 'Tick all 3 checklist points on the left'
-                        : 'Click “Mark Lie” on 1 of your 4 Day 1 facts on the left'}
+                      : 'Mark 1 lie on the left'}
                 </span>
                 <button
                   type="button"
