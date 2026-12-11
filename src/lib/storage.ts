@@ -17,14 +17,16 @@ function getLocalStampsDir(): string {
 }
 
 export function decodePngDataUrl(dataUrl: string): Buffer | null {
-  const match = dataUrl.match(/^data:image\/png;base64,([A-Za-z0-9+/=\s]+)$/);
+  const match = dataUrl.match(/^data:image\/(png|webp);base64,([A-Za-z0-9+/=\s]+)$/);
   if (!match) return null;
-  const buf = Buffer.from(match[1].replace(/\s/g, ''), 'base64');
-  // Validate PNG magic signature (89 50 4E 47 0D 0A 1A 0A)
-  if (buf.length < 24 || buf.readUInt32BE(0) !== 0x89504e47) {
+  const buf = Buffer.from(match[2].replace(/\s/g, ''), 'base64');
+  // Validate PNG (89 50 4E 47) or RIFF/WEBP (52 49 46 46) magic header
+  if (buf.length < 24) return null;
+  const magic = buf.readUInt32BE(0);
+  if (magic !== 0x89504e47 && magic !== 0x52494646) {
     return null;
   }
-  // Cap upload size at 8MB
+  // Cap raw upload size at 8MB
   if (buf.length > 8 * 1024 * 1024) {
     return null;
   }
@@ -32,44 +34,97 @@ export function decodePngDataUrl(dataUrl: string): Buffer | null {
 }
 
 /**
- * Stores the full stamp PNG and generates a crisp 240x320 thumbnail on the server.
+ * Compresses the uploaded stamp into lightweight WebP (~25-35KB full, ~8-12KB thumb)
+ * so Supabase Free 1GB storage comfortably supports thousands of users at $0/month.
  */
 export async function saveStampWithThumbnail(
   roomId: string,
   authorId: string,
   dayIndex: number,
-  pngBuffer: Buffer
+  rawBuffer: Buffer
 ): Promise<{ stampPath: string; thumbPath: string }> {
-  const stampPath = `${roomId}/${authorId}/day-${dayIndex}.png`;
-  const thumbPath = `${roomId}/${authorId}/day-${dayIndex}-thumb.png`;
+  const stampPath = `${roomId}/${authorId}/day-${dayIndex}.webp`;
+  const thumbPath = `${roomId}/${authorId}/day-${dayIndex}-thumb.webp`;
 
-  const thumbBuffer = await sharp(pngBuffer)
-    .resize(360, 360, { fit: 'inside', withoutEnlargement: true })
-    .png({ compressionLevel: 8 })
-    .toBuffer();
+  const [fullWebp, thumbWebp] = await Promise.all([
+    sharp(rawBuffer)
+      .resize(720, 960, { fit: 'inside', withoutEnlargement: true })
+      .webp({ quality: 82, effort: 4 })
+      .toBuffer(),
+    sharp(rawBuffer)
+      .resize(300, 400, { fit: 'inside', withoutEnlargement: true })
+      .webp({ quality: 74, effort: 4 })
+      .toBuffer(),
+  ]);
 
   const supa = getSupabaseStoreIfEnabled();
   if (supa) {
     const client = supa.getClient();
     const { error: err1 } = await client.storage
       .from(BUCKET)
-      .upload(stampPath, pngBuffer, { contentType: 'image/png', upsert: true });
+      .upload(stampPath, fullWebp, { contentType: 'image/webp', upsert: true });
     if (err1) throw new Error(`Failed to upload stamp: ${err1.message}`);
 
     const { error: err2 } = await client.storage
       .from(BUCKET)
-      .upload(thumbPath, thumbBuffer, { contentType: 'image/png', upsert: true });
+      .upload(thumbPath, thumbWebp, { contentType: 'image/webp', upsert: true });
     if (err2) throw new Error(`Failed to upload thumbnail: ${err2.message}`);
   } else {
     const baseDir = getLocalStampsDir();
     const fullFile = path.join(baseDir, stampPath);
     const thumbFile = path.join(baseDir, thumbPath);
     fs.mkdirSync(path.dirname(fullFile), { recursive: true });
-    fs.writeFileSync(fullFile, pngBuffer);
-    fs.writeFileSync(thumbFile, thumbBuffer);
+    fs.writeFileSync(fullFile, fullWebp);
+    fs.writeFileSync(thumbFile, thumbWebp);
   }
 
   return { stampPath, thumbPath };
+}
+
+/**
+ * Generates a charming hand-illustrated SVG stamp rendered to PNG buffer for Demo Tour rooms.
+ */
+export async function generateDemoStampBuffer(
+  dayIndex: number,
+  bgHex: string,
+  motif: 'snowman' | 'cocoa' | 'tree' | 'star' | 'mitten'
+): Promise<Buffer> {
+  const motifSvg =
+    motif === 'snowman'
+      ? `<circle cx="150" cy="240" r="56" fill="#FDFBF4" stroke="#2B2622" stroke-width="5"/>
+         <circle cx="150" cy="158" r="38" fill="#FDFBF4" stroke="#2B2622" stroke-width="5"/>
+         <rect x="122" y="102" width="56" height="22" rx="4" fill="#2B2622"/>
+         <line x1="110" y1="124" x2="190" y2="124" stroke="#2B2622" stroke-width="6" stroke-linecap="round"/>
+         <circle cx="138" cy="152" r="4" fill="#2B2622"/><circle cx="162" cy="152" r="4" fill="#2B2622"/>
+         <polygon points="150,160 176,166 150,172" fill="#D97336"/>
+         <path d="M118 190 Q150 206 182 190" fill="none" stroke="#B8352E" stroke-width="10" stroke-linecap="round"/>`
+      : motif === 'cocoa'
+        ? `<rect x="92" y="168" width="110" height="106" rx="16" fill="#B8352E" stroke="#2B2622" stroke-width="5"/>
+           <path d="M202 190 Q242 190 242 222 Q242 254 202 254" fill="none" stroke="#2B2622" stroke-width="8"/>
+           <ellipse cx="147" cy="168" rx="55" ry="14" fill="#6D4329" stroke="#2B2622" stroke-width="4"/>
+           <circle cx="132" cy="164" r="10" fill="#FDFBF4"/><circle cx="158" cy="168" r="9" fill="#FDFBF4"/>
+           <path d="M126 138 Q118 118 130 100 M162 136 Q154 116 166 96" fill="none" stroke="#FDFBF4" stroke-width="5" stroke-linecap="round"/>`
+        : motif === 'tree'
+          ? `<polygon points="150,92 84,218 216,218" fill="#2F5D46" stroke="#2B2622" stroke-width="5"/>
+             <polygon points="150,148 70,266 230,266" fill="#254C39" stroke="#2B2622" stroke-width="5"/>
+             <rect x="134" y="266" width="32" height="32" fill="#8A5A3B" stroke="#2B2622" stroke-width="4"/>
+             <circle cx="150" cy="84" r="14" fill="#E8B64A" stroke="#2B2622" stroke-width="4"/>
+             <circle cx="132" cy="176" r="8" fill="#B8352E"/><circle cx="172" cy="210" r="8" fill="#E8B64A"/><circle cx="122" cy="236" r="8" fill="#B8352E"/>`
+          : motif === 'star'
+            ? `<polygon points="150,96 170,158 236,158 182,196 202,258 150,220 98,258 118,196 64,158 130,158" fill="#E8B64A" stroke="#2B2622" stroke-width="6" stroke-linejoin="round"/>`
+            : `<rect x="104" y="130" width="92" height="128" rx="44" fill="#B8352E" stroke="#2B2622" stroke-width="5"/>
+               <rect x="174" y="182" width="44" height="36" rx="18" fill="#B8352E" stroke="#2B2622" stroke-width="5"/>
+               <rect x="96" y="246" width="108" height="32" rx="10" fill="#FDFBF4" stroke="#2B2622" stroke-width="5"/>`;
+
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="400" viewBox="0 0 300 400">
+    <rect x="8" y="8" width="284" height="384" rx="14" fill="#F3EBD8" stroke="#2B2622" stroke-width="4" stroke-dasharray="10 6"/>
+    <rect x="24" y="24" width="252" height="320" rx="8" fill="${bgHex}" stroke="#2B2622" stroke-width="3"/>
+    ${motifSvg}
+    <text x="36" y="54" font-family="sans-serif" font-size="18" font-weight="700" fill="#2B2622">2026</text>
+    <text x="150" y="378" text-anchor="middle" font-family="sans-serif" font-size="22" font-weight="800" fill="#8E1F24">DAY ${dayIndex} · NIGHT POST</text>
+  </svg>`;
+
+  return sharp(Buffer.from(svg)).png().toBuffer();
 }
 
 /**

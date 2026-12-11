@@ -30,11 +30,13 @@ export async function GET(
     return NextResponse.json({ error: 'Not found' }, { status: 404 });
   }
 
+  const contentType = pathKey.toLowerCase().endsWith('.webp') ? 'image/webp' : 'image/png';
+
   return new NextResponse(new Uint8Array(buffer), {
     status: 200,
     headers: {
-      'Content-Type': 'image/png',
-      'Cache-Control': 'private, max-age=3600',
+      'Content-Type': contentType,
+      'Cache-Control': 'private, max-age=86400, immutable',
     },
   });
 }
