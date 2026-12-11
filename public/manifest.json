@@ -1,0 +1,28 @@
+{
+  "name": "Night Post — Advent Letter Calendar",
+  "short_name": "Night Post",
+  "description": "A cosy two-person IELTS Advent letter calendar with crayon stamps, a shared Christmas tree, and Examiner's Reports.",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#1F3557",
+  "theme_color": "#1F3557",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
