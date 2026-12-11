@@ -116,8 +116,14 @@ npm test            # Vitest unit & server-rule test suite
 npm run build       # Production Next.js build
 ```
 
-### Production Deployment (Vercel + Supabase)
+### Production Deployment (Vietnam & Mainland China Ready)
 
-1. Run `supabase/migrations/001_initial.sql` and `002_tree_and_quiz.sql` in your Supabase SQL editor.
-2. Create a private Storage bucket named `stamps`.
-3. Copy `.env.example` into Vercel environment variables (`SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SESSION_SECRET`, `SECRET_WORD_SALT`).
+Night Post makes **zero runtime requests to blocked third-party CDNs** (fonts are self-hosted via `next/font/google`, MediaPipe Hands WASM/TFLite assets are self-hosted in `public/mediapipe/hands/`, and Supabase stamps are proxied through `/api/stamps/...`).
+
+1. **Database (Free — Supabase)**:
+   - Run `supabase/migrations/001_initial.sql` and `002_tree_and_quiz.sql` in your Supabase SQL editor.
+   - Copy `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`.
+2. **Hosting (accessible from Mainland China without VPN)**:
+   - **Render (Free, Singapore)**: Connect `thutuat7-dev/night-post` using the included `render.yaml` Blueprint (`*.onrender.com`).
+   - **Zeabur (Hong Kong / Singapore)**: Connect `thutuat7-dev/night-post` (`Dockerfile` included; optionally mount a `/data` volume instead of Supabase).
+   - **Vercel + Custom Domain**: Import on Vercel and attach any custom domain (note: default `*.vercel.app` requires VPN in Mainland China).

@@ -1,0 +1,7 @@
+node_modules
+.next
+.git
+.night-post-data
+.env
+.env.local
+tests

@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: night-post
+    runtime: docker
+    region: singapore
+    plan: free
+    envVars:
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: SECRET_WORD_SALT
+        generateValue: true
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
