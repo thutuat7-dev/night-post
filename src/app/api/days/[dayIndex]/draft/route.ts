@@ -59,7 +59,8 @@ export async function PUT(
     now,
     partner?.display_name,
     room.start_at,
-    room.id
+    room.id,
+    room.topic_schedule
   );
   const greeting =
     typeof payload.greeting === 'string' ? payload.greeting.slice(0, 120) : prompt?.greeting || '';

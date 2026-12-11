@@ -90,7 +90,8 @@ export async function GET(
     now,
     otherMember?.display_name,
     room.start_at,
-    room.id
+    room.id,
+    room.topic_schedule
   );
 
   const readerMember = pick ? members.find((m) => m.id === pick.reader_id) || otherMember : otherMember;

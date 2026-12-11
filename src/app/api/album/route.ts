@@ -51,7 +51,14 @@ export async function GET(req: Request) {
       ]);
 
       const prompt = canRead
-        ? getOpenPromptForDay(letter.day_index, now, recipient?.display_name, room.start_at, room.id)
+        ? getOpenPromptForDay(
+            letter.day_index,
+            now,
+            recipient?.display_name,
+            room.start_at,
+            room.id,
+            room.topic_schedule
+          )
         : null;
 
       const readerMember = pick ? memberMap.get(pick.reader_id) || recipient : recipient;

@@ -17,7 +17,7 @@ import {
   isDayOpen,
   isUnlockPhase,
 } from '@/lib/time';
-import { getDayDateLabel } from '@/lib/topics';
+import { TOPIC_DRAFT_PICK_COUNT, getDayDateLabel } from '@/lib/topics';
 import { getSpotIndexForLetter } from '@/lib/treeSpots';
 import type {
   ActivePickSummary,
@@ -228,6 +228,10 @@ export async function GET(req: Request) {
     })
     .filter((b): b is NonNullable<typeof b> => b !== null);
 
+  const hasSchedule = Array.isArray(room.topic_schedule) && room.topic_schedule.length === 12;
+  const hasLegacyMiddleLetters = sealedLetters.some((l) => l.day_index >= 2 && l.day_index <= 13);
+  const needsDraft = !hasSchedule && !hasLegacyMiddleLetters && phase !== 'opening';
+
   const payload: RoomStateResponse = {
     serverNowIso: now.toISOString(),
     displayDate: formatDisplayDate(now),
@@ -238,6 +242,12 @@ export async function GET(req: Request) {
     secondsUntilMidnight: getSecondsUntilMidnightVN(now),
     isDevMode: isDevTimeAllowed(),
     simulatedTimeIso: getDevSimulatedTime(),
+    topicDraft: {
+      needsDraft,
+      myPicked: Boolean(me.topic_picks && me.topic_picks.length > 0),
+      partnerPicked: Boolean(partner?.topic_picks && partner.topic_picks.length > 0),
+      requiredCount: TOPIC_DRAFT_PICK_COUNT,
+    },
     room: {
       id: room.id,
       code: room.code,

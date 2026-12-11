@@ -59,12 +59,21 @@ export async function POST(
     quiz?: Partial<LetterQuizInput> | null;
   };
 
+  const hasSchedule = Array.isArray(room.topic_schedule) && room.topic_schedule.length === 12;
+  if (dayIndex >= 2 && dayIndex <= 13 && !hasSchedule) {
+    return NextResponse.json(
+      { error: 'Finish the Topic Draft together before sealing Days 2–13.' },
+      { status: 403 }
+    );
+  }
+
   const prompt = getOpenPromptForDay(
     dayIndex,
     now,
     partner?.display_name,
     room.start_at,
-    room.id
+    room.id,
+    room.topic_schedule
   );
   if (!prompt) {
     return NextResponse.json({ error: 'Prompt not available yet.' }, { status: 403 });
