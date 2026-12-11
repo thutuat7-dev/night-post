@@ -240,12 +240,14 @@ export function AsciiHandTreeSpace({
     let isProcessingHand = false;
     let latestLandmarks: HandLandmark[][] = [];
     let currentGesture: StrictGesture = 'none';
+    let currentGestureBadge = 'Show hand';
     let handCursorX = 0.5;
     let handCursorY = 0.5;
     let gestureHoldSec = 0;
     let cooldownSec = 0;
     let uiSyncAccum = 0;
-    let latestRealT = 0;
+    let treeRot = 0;
+    let rotSpeed = 0.24;
 
     let hoverPlacement: { f: number; angle: number; screenX: number; screenY: number } | null = null;
     let projectedOrnaments: ProjectedOrnament[] = [];
@@ -259,7 +261,12 @@ export function AsciiHandTreeSpace({
       setHoldPct(0);
       if (stage === 1) chime([440, 554.37, 659.25, 880]);
       if (stage === 2) chime([587.33, 880, 1174.66, 1479.98]);
-      if (stage === 3) chime([523.25, 659.25, 783.99, 1046.5]);
+      if (stage === 3) {
+        // Prevent Step 3's Closed Fist from immediately accidental-plucking a stamp!
+        santa.pluckCooldown = 1.6;
+        santa.pluckHoldSec = 0;
+        chime([523.25, 659.25, 783.99, 1046.5]);
+      }
     }
 
     function resetTree() {
@@ -312,6 +319,7 @@ export function AsciiHandTreeSpace({
       if (!lms || lms.length === 0) {
         latestLandmarks = [];
         currentGesture = 'none';
+        currentGestureBadge = 'Show hand';
         return;
       }
       latestLandmarks = lms;
@@ -320,6 +328,7 @@ export function AsciiHandTreeSpace({
         chosen = classifyStrictHandGesture(lms[1]);
       }
       currentGesture = chosen.gesture;
+      currentGestureBadge = chosen.gesture === 'none' ? 'Hand detected' : `${chosen.emoji} ${chosen.label}`;
       handCursorX = chosen.cursorX;
       handCursorY = chosen.cursorY;
     }
@@ -328,16 +337,15 @@ export function AsciiHandTreeSpace({
       const rect = canvas!.getBoundingClientRect();
       const px = clientX - rect.left;
       const py = clientY - rect.top;
-      const rot = latestRealT * 0.24;
 
       if (placingIdRef.current) {
-        hoverPlacement = projectScreenPointToTreeCone(px, py, metrics, rot);
+        hoverPlacement = projectScreenPointToTreeCone(px, py, metrics, treeRot);
         return;
       }
       hoverPlacement = null;
 
       if (!camReady && stage >= 3) {
-        const hit = projectScreenPointToTreeCone(px, py, metrics, rot);
+        const hit = projectScreenPointToTreeCone(px, py, metrics, treeRot);
         if (hit) {
           santa.targetX = px;
           santa.targetY = py;
@@ -357,7 +365,7 @@ export function AsciiHandTreeSpace({
       }
 
       if (placingIdRef.current) {
-        const hit = projectScreenPointToTreeCone(px, py, metrics, latestRealT * 0.24);
+        const hit = projectScreenPointToTreeCone(px, py, metrics, treeRot);
         if (!hit) return;
         const letterId = placingIdRef.current;
         setSavingPlace(true);
@@ -401,16 +409,30 @@ export function AsciiHandTreeSpace({
       await new Promise<void>((resolve, reject) => {
         const existing = document.querySelector<HTMLScriptElement>('script[data-mp-hands]');
         if (existing) {
-          existing.addEventListener('load', () => resolve(), { once: true });
-          existing.addEventListener('error', () => reject(new Error('Failed to load MediaPipe Hands')), { once: true });
-          return;
+          if (existing.dataset.loaded === '1' || typeof window.Hands === 'function') {
+            resolve();
+            return;
+          }
+          if (existing.dataset.failed === '1') {
+            existing.remove();
+          } else {
+            existing.addEventListener('load', () => resolve(), { once: true });
+            existing.addEventListener('error', () => reject(new Error('Failed to load MediaPipe Hands')), { once: true });
+            return;
+          }
         }
         const script = document.createElement('script');
         script.src = 'https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js';
         script.dataset.mpHands = '1';
         script.async = true;
-        script.onload = () => resolve();
-        script.onerror = () => reject(new Error('Could not load MediaPipe Hands.'));
+        script.onload = () => {
+          script.dataset.loaded = '1';
+          resolve();
+        };
+        script.onerror = () => {
+          script.dataset.failed = '1';
+          reject(new Error('Could not load MediaPipe Hands.'));
+        };
         document.head.appendChild(script);
       });
     }
@@ -536,6 +558,22 @@ export function AsciiHandTreeSpace({
       ctx!.beginPath();
       ctx!.roundRect(x, y, pipW, pipH, 14);
       ctx!.stroke();
+      ctx!.setLineDash([]);
+
+      // Tiny live gesture badge inside bottom of Camera PIP so user always sees what camera detects
+      const badgeW = pipW - 14;
+      const badgeH = 22;
+      const badgeX = x + 7;
+      const badgeY = y + pipH - badgeH - 6;
+      ctx!.fillStyle = currentGesture !== 'none' ? 'rgba(46, 106, 78, 0.88)' : 'rgba(28, 22, 18, 0.68)';
+      ctx!.beginPath();
+      ctx!.roundRect(badgeX, badgeY, badgeW, badgeH, 999);
+      ctx!.fill();
+      ctx!.fillStyle = '#FDFBF4';
+      ctx!.font = '700 12px sans-serif';
+      ctx!.textAlign = 'center';
+      ctx!.textBaseline = 'middle';
+      ctx!.fillText(currentGestureBadge, badgeX + badgeW * 0.5, badgeY + badgeH * 0.52);
       ctx!.restore();
     }
 
@@ -552,7 +590,15 @@ export function AsciiHandTreeSpace({
       const dt = clamp((nowMs - prevMs) * 0.001, 0, 0.05);
       prevMs = nowMs;
       const realT = (nowMs - startMs) * 0.001;
-      latestRealT = realT;
+
+      // Gently slow/pause tree rotation when aiming or plucking with Santa so stamps don't spin away!
+      const isAimingSanta =
+        stage >= 3 &&
+        !placingIdRef.current &&
+        (Boolean(santa.nearestOrn) ||
+          (camReady && (currentGesture === 'ok_pinch' || currentGesture === 'closed_fist')));
+      rotSpeed = lerp(rotSpeed, isAimingSanta ? 0.02 : 0.24, clamp(dt * 5, 0, 1));
+      treeRot += dt * rotSpeed;
 
       if (stage >= 1) growP = Math.min(1, growP + dt * 0.92);
       if (stage >= 2) lightP = Math.min(1, lightP + dt * 1.18);
@@ -604,7 +650,7 @@ export function AsciiHandTreeSpace({
         santa.pluckBounce = Math.max(0, santa.pluckBounce - dt * 2.2);
 
         let bestOrn: TreeOrnament | null = null;
-        let bestDist = 98;
+        let bestDist = 115;
         let bestX = 0;
         let bestY = 0;
         for (const p of projectedOrnaments) {
@@ -624,7 +670,7 @@ export function AsciiHandTreeSpace({
         if (camReady && bestOrn && currentGesture === 'closed_fist' && santa.pluckCooldown <= 0) {
           santa.pluckHoldSec += dt;
           if (santa.pluckHoldSec >= HOLD_REQUIRED_SEC) {
-            triggerPluckStamp(bestOrn, bestX, bestY);
+            void triggerPluckStamp(bestOrn, bestX, bestY);
           }
         } else {
           santa.pluckHoldSec = Math.max(0, santa.pluckHoldSec - dt * 2.5);
@@ -647,7 +693,7 @@ export function AsciiHandTreeSpace({
       // 1. Cozy candlelit living room & snowman
       drawCozyLivingRoom(ctx!, metrics, realT);
 
-      const rot = realT * 0.24;
+      const rot = treeRot;
       const gEase = easeOutCubic(growP);
       projectedOrnaments = [];
 
