@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { downloadAlbumPdf } from '@/lib/pdfExport';
-import type { ClientPrompt, ReportRecord, StringColor } from '@/lib/types';
+import type { ClientPrompt, ClientReadingQuiz, ReportRecord, StringColor } from '@/lib/types';
 import { FireplaceFinale } from './illustrations/FireplaceFinale';
 
 interface AlbumEntry {
@@ -21,7 +21,14 @@ interface AlbumEntry {
   greeting: string | null;
   body: string | null;
   secretPlain: string | null;
+  quiz?: ClientReadingQuiz | null;
   report: ReportRecord | null;
+}
+
+interface ReadingCheckStats {
+  correct: number;
+  total: number;
+  byDay: Array<{ dayIndex: number; correct: boolean }>;
 }
 
 interface AlbumResponse {
@@ -49,6 +56,8 @@ interface AlbumResponse {
       isMine: boolean;
       line: string;
     }>;
+    myReadingCheck: ReadingCheckStats;
+    partnerReadingCheck: ReadingCheckStats;
   };
   allCompleted: boolean;
 }
@@ -198,6 +207,11 @@ export function AlbumView({ onOpenLetter }: AlbumViewProps) {
                     </div>
                     <div style={{ fontSize: '0.82rem', color: '#2E6A4E', fontWeight: 700 }}>
                       {entry.report ? `Score ${entry.report.overall.toFixed(1)}` : 'Note needed'} · {entry.wordCount}w
+                      {entry.quiz?.answered && (
+                        <span style={{ marginLeft: 5, color: entry.quiz.correct ? '#2E6A4E' : '#C8443C' }}>
+                          {entry.quiz.correct ? '✓' : '✗'}
+                        </span>
+                      )}
                     </div>
                   </button>
                 ))}
@@ -293,6 +307,61 @@ export function AlbumView({ onOpenLetter }: AlbumViewProps) {
                 </div>
               </div>
             </div>
+
+            {/* Reading Check Scoreboard (per member + ✓ / ✗ dots by day) */}
+            <section className="cotton-paper" style={{ padding: '20px 22px' }}>
+              <h3 style={{ margin: '0 0 12px', fontSize: '1.3rem', color: '#2E6A4E' }}>
+                Reading Check
+              </h3>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                {[
+                  { label: data.me.displayName, stats: data.stats.myReadingCheck },
+                  ...(data.partner
+                    ? [{ label: data.partner.displayName, stats: data.stats.partnerReadingCheck }]
+                    : []),
+                ].map((row) => (
+                  <div
+                    key={row.label}
+                    style={{
+                      background: '#F6F1E4',
+                      borderRadius: 10,
+                      padding: '10px 14px',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 7,
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <strong style={{ color: '#2A211C' }}>{row.label}</strong>
+                      <span className="font-mono" style={{ fontSize: '0.86rem', color: '#2E6A4E', fontWeight: 700 }}>
+                        Reading check: {row.stats.correct} / {row.stats.total} correct
+                      </span>
+                    </div>
+                    {row.stats.byDay.length > 0 && (
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                        {row.stats.byDay.map((d) => (
+                          <span
+                            key={d.dayIndex}
+                            className="font-mono"
+                            title={`Day ${d.dayIndex}: ${d.correct ? 'Correct' : 'Wrong'}`}
+                            style={{
+                              fontSize: '0.74rem',
+                              fontWeight: 800,
+                              padding: '2px 7px',
+                              borderRadius: 999,
+                              background: d.correct ? '#DDF0E4' : '#F9DFDC',
+                              color: d.correct ? '#1C4B3F' : '#8E1F24',
+                            }}
+                          >
+                            D{d.dayIndex} {d.correct ? '✓' : '✗'}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </section>
 
             {/* IELTS Band Line Chart */}
             <section className="cotton-paper" style={{ padding: '22px 24px' }}>

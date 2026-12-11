@@ -408,6 +408,10 @@ export function NightPostApp({ initialRoomCode = '' }: { initialRoomCode?: strin
                     refreshState();
                   }}
                   onReportSubmitted={() => refreshState()}
+                  onSnowBurst={() => {
+                    setSnowBurst(true);
+                    window.setTimeout(() => setSnowBurst(false), 2400);
+                  }}
                 />
               </div>
             ) : showKeepsake ? (

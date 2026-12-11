@@ -14,6 +14,8 @@ const PLAYFUL_CRITERIA = [
 
 interface PenfriendNotePostcardProps {
   canWriteReport: boolean;
+  readingCheckLocked?: boolean;
+  authorReadingSummary?: string | null;
   isAuthor: boolean;
   authorName: string;
   body: string;
@@ -48,6 +50,8 @@ interface PenfriendNotePostcardProps {
  */
 export function PenfriendNotePostcard({
   canWriteReport,
+  readingCheckLocked = false,
+  authorReadingSummary = null,
   isAuthor,
   authorName,
   body,
@@ -81,6 +85,23 @@ export function PenfriendNotePostcard({
     { ...PLAYFUL_CRITERIA[2], val: lr, set: setLr },
     { ...PLAYFUL_CRITERIA[3], val: gra, set: setGra },
   ];
+
+  if (canWriteReport && readingCheckLocked) {
+    return (
+      <section
+        className="cotton-paper"
+        aria-label="Penfriend note locked"
+        style={{ padding: '24px 22px', textAlign: 'center', display: 'flex', flexDirection: 'column', gap: 10 }}
+      >
+        <div className="font-display" style={{ fontSize: '1.45rem', color: '#C8443C' }}>
+          Penfriend Note
+        </div>
+        <p style={{ margin: 0, color: '#5E5046', fontSize: '0.98rem', fontWeight: 700 }}>
+          Answer the Reading check first to unlock your reply postcard ✦
+        </p>
+      </section>
+    );
+  }
 
   if (canWriteReport) {
     return (
@@ -289,6 +310,22 @@ export function PenfriendNotePostcard({
         <p style={{ margin: 0, fontSize: '1rem', lineHeight: 1.6, whiteSpace: 'pre-wrap' }}>
           “{report.comment}”
         </p>
+
+        {authorReadingSummary && (
+          <div
+            style={{
+              background: '#F6F1E4',
+              border: '1px dashed rgba(139,123,109,0.45)',
+              borderRadius: 10,
+              padding: '8px 12px',
+              fontSize: '0.9rem',
+              fontWeight: 700,
+              color: '#382E28',
+            }}
+          >
+            {authorReadingSummary}
+          </div>
+        )}
 
         {report.thanks_text ? (
           <div style={{ background: '#E7F0EA', borderRadius: 10, padding: '10px 14px', fontSize: '0.95rem' }}>

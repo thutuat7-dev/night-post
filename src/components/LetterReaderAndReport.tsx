@@ -1,10 +1,11 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { MAX_CORRECTIONS, MIN_REPORT_COMMENT_WORDS } from '@/lib/config';
 import { calculateOverallBand, countWords } from '@/lib/rules';
 import type {
   ClientPrompt,
+  ClientReadingQuiz,
   CorrectionItem,
   ReactionStickerId,
   ReportRecord,
@@ -32,19 +33,14 @@ interface LetterDetailPayload {
     solvedAt: string | null;
     attempts: number;
     lieGuess: number | null;
-    quizGuess?: number | null;
+    quizAnsweredAt?: number | null;
   } | null;
   day1Lie: {
     facts: string[];
     lieIndex: number | null;
     readerGuess: number | null;
   } | null;
-  readingQuiz?: {
-    question: string;
-    options: [string, string, string];
-    answerIndex: number | null;
-    readerGuess: number | null;
-  } | null;
+  quiz?: ClientReadingQuiz | null;
   report: ReportRecord | null;
 }
 
@@ -89,12 +85,14 @@ interface LetterReaderAndReportProps {
   letterId: string;
   onBack: () => void;
   onReportSubmitted?: () => void;
+  onSnowBurst?: () => void;
 }
 
 export function LetterReaderAndReport({
   letterId,
   onBack,
   onReportSubmitted,
+  onSnowBurst,
 }: LetterReaderAndReportProps) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -107,12 +105,10 @@ export function LetterReaderAndReport({
     message: string;
   } | null>(null);
 
-  const [quizResult, setQuizResult] = useState<{
-    correct: boolean;
-    guessIndex: number;
-    answerIndex: number;
-    message: string;
-  } | null>(null);
+  const [submittingQuiz, setSubmittingQuiz] = useState(false);
+  const [quizError, setQuizError] = useState<string | null>(null);
+  const [pendingScrollEvidence, setPendingScrollEvidence] = useState(false);
+  const evidenceMarkRef = useRef<HTMLElement | null>(null);
 
   const [ta, setTa] = useState(7.5);
   const [cc, setCc] = useState(7.5);
@@ -189,19 +185,46 @@ export function LetterReaderAndReport({
     }
   };
 
-  const handleQuizGuess = async (idx: number) => {
-    if (!detail?.pick) return;
-    const res = await fetch(`/api/picks/${detail.pick.id}/quiz-guess`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ guessIndex: idx }),
-    });
-    const json = await res.json();
-    if (res.ok) {
-      setQuizResult(json);
+  const handleQuizSubmit = async (displayIndex: number) => {
+    setQuizError(null);
+    setSubmittingQuiz(true);
+    try {
+      const res = await fetch(`/api/quiz/${letterId}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ choice: displayIndex }),
+      });
+      const json = (await res.json()) as {
+        error?: string;
+        correct?: boolean;
+        correctDisplayIndex?: number;
+        evidence?: { start: number; end: number } | null;
+      };
+      if (!res.ok) {
+        setQuizError(json.error || 'Could not submit answer.');
+        return;
+      }
+      if (json.correct) {
+        onSnowBurst?.();
+      }
+      if (json.evidence) {
+        setPendingScrollEvidence(true);
+      }
       loadLetter();
+    } catch {
+      setQuizError('Network error while checking answer.');
+    } finally {
+      setSubmittingQuiz(false);
     }
   };
+
+  useEffect(() => {
+    if (!pendingScrollEvidence) return;
+    if (evidenceMarkRef.current) {
+      evidenceMarkRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      setPendingScrollEvidence(false);
+    }
+  }, [pendingScrollEvidence, detail]);
 
   const addCorrection = () => {
     if (!draftCorrectionTarget || !corrSuggestion.trim() || corrections.length >= MAX_CORRECTIONS) return;
@@ -297,12 +320,22 @@ export function LetterReaderAndReport({
   }
 
   const canWriteReport = !detail.isAuthor && !detail.report;
+  const readingCheckLocked = Boolean(
+    !detail.isAuthor && detail.quiz && !detail.quiz.answered
+  );
+  const activeEvidence =
+    detail.quiz?.answered && detail.quiz.evidence ? detail.quiz.evidence : null;
   const activeFav = detail.report
     ? { start: detail.report.favourite_start, end: detail.report.favourite_end }
     : favRange;
   const activeCorrections: Array<
     CorrectionItem | { start: number; end: number; original: string; suggestion: string; note?: string }
   > = detail.report ? detail.report.corrections : corrections;
+
+  const authorReadingSummary =
+    detail.isAuthor && detail.quiz?.answered
+      ? `Reading check: ${detail.quiz.readerName || 'Your penfriend'} chose ${detail.quiz.chosenLetter} ${detail.quiz.correct ? '✓' : '✗'}`
+      : null;
 
   return (
     <div className="animate-letter-slide" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
@@ -339,7 +372,7 @@ export function LetterReaderAndReport({
               )}
             </div>
 
-            {canWriteReport && (
+            {canWriteReport && !readingCheckLocked && (
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', marginBottom: 12 }}>
                 <button
                   type="button"
@@ -370,12 +403,17 @@ export function LetterReaderAndReport({
               className="letter-lines"
               style={{ padding: '2px 6px', fontSize: '1.12rem', lineHeight: '36px', whiteSpace: 'pre-wrap', color: '#382E28' }}
             >
-              {canWriteReport && interactionMode === 'favourite' ? (
+              {canWriteReport && !readingCheckLocked && interactionMode === 'favourite' ? (
                 sentences.map((s) => {
                   const isSelected = favRange?.start === s.start && favRange?.end === s.end;
+                  const isEvidence =
+                    activeEvidence &&
+                    s.start < activeEvidence.end &&
+                    s.end > activeEvidence.start;
                   return (
                     <span
                       key={`${s.start}-${s.end}`}
+                      ref={isEvidence ? (el) => { evidenceMarkRef.current = el; } : undefined}
                       role="button"
                       tabIndex={0}
                       onClick={() => setFavRange({ start: s.start, end: s.end })}
@@ -387,7 +425,12 @@ export function LetterReaderAndReport({
                       }}
                       style={{
                         cursor: 'pointer',
-                        background: isSelected ? '#F5DF98' : 'transparent',
+                        background: isSelected
+                          ? '#F5DF98'
+                          : isEvidence
+                            ? '#FFF1A8'
+                            : 'transparent',
+                        borderBottom: isEvidence ? '2px solid #D4A024' : 'none',
                         borderRadius: 4,
                         padding: '1px 3px',
                         marginRight: 4,
@@ -397,7 +440,7 @@ export function LetterReaderAndReport({
                     </span>
                   );
                 })
-              ) : canWriteReport && interactionMode === 'correction' ? (
+              ) : canWriteReport && !readingCheckLocked && interactionMode === 'correction' ? (
                 wordTokens.map((tok, i) => {
                   if (!tok.isWord) return <React.Fragment key={i}>{tok.text}</React.Fragment>;
                   const isMarked = corrections.some((c) => c.start === tok.start && c.end === tok.end);
@@ -430,7 +473,7 @@ export function LetterReaderAndReport({
                   );
                 })
               ) : (
-                renderHighlightedBody(detail.body, activeFav)
+                renderHighlightedBody(detail.body, activeFav, activeEvidence, evidenceMarkRef)
               )}
             </div>
 
@@ -502,9 +545,10 @@ export function LetterReaderAndReport({
 
           <LetterMiniGames
             isAuthor={detail.isAuthor}
-            readingQuiz={detail.readingQuiz}
-            quizResult={quizResult}
-            onQuizGuess={handleQuizGuess}
+            quiz={detail.quiz}
+            submittingQuiz={submittingQuiz}
+            quizError={quizError}
+            onQuizSubmit={handleQuizSubmit}
             day1Lie={detail.day1Lie}
             lieResult={lieResult}
             onLieGuess={handleLieGuess}
@@ -515,6 +559,8 @@ export function LetterReaderAndReport({
         <aside>
           <PenfriendNotePostcard
             canWriteReport={canWriteReport}
+            readingCheckLocked={readingCheckLocked}
+            authorReadingSummary={authorReadingSummary}
             isAuthor={detail.isAuthor}
             authorName={detail.authorName}
             body={detail.body}
@@ -548,15 +594,67 @@ export function LetterReaderAndReport({
   );
 }
 
-function renderHighlightedBody(body: string, fav: { start: number; end: number } | null) {
-  if (!fav || fav.start < 0 || fav.end <= fav.start || fav.end > body.length) return body;
+function renderHighlightedBody(
+  body: string,
+  fav: { start: number; end: number } | null,
+  evidence: { start: number; end: number } | null,
+  evidenceRef: React.MutableRefObject<HTMLElement | null>
+) {
+  const validFav = fav && fav.start >= 0 && fav.end > fav.start && fav.end <= body.length ? fav : null;
+  const validEv =
+    evidence && evidence.start >= 0 && evidence.end > evidence.start && evidence.end <= body.length
+      ? evidence
+      : null;
+
+  if (!validFav && !validEv) return body;
+
+  // Prefer showing both if disjoint, otherwise evidence highlight when no favourite is set
+  if (validEv && (!validFav || validEv.end <= validFav.start || validFav.end <= validEv.start)) {
+    const ranges: Array<{ start: number; end: number; kind: 'fav' | 'ev' }> = [];
+    if (validFav) ranges.push({ ...validFav, kind: 'fav' });
+    ranges.push({ ...validEv, kind: 'ev' });
+    ranges.sort((a, b) => a.start - b.start);
+
+    const nodes: React.ReactNode[] = [];
+    let cursor = 0;
+    ranges.forEach((r, idx) => {
+      if (r.start > cursor) {
+        nodes.push(<React.Fragment key={`t-${idx}`}>{body.slice(cursor, r.start)}</React.Fragment>);
+      }
+      nodes.push(
+        <mark
+          key={`m-${idx}`}
+          ref={r.kind === 'ev' ? (el) => { evidenceRef.current = el; } : undefined}
+          style={{
+            background: r.kind === 'ev' ? '#FFF1A8' : '#F5DF98',
+            borderBottom: r.kind === 'ev' ? '2px solid #D4A024' : 'none',
+            color: '#2A211C',
+            padding: '1px 3px',
+            borderRadius: 3,
+          }}
+        >
+          {body.slice(r.start, r.end)}
+        </mark>
+      );
+      cursor = r.end;
+    });
+    if (cursor < body.length) {
+      nodes.push(<React.Fragment key="t-end">{body.slice(cursor)}</React.Fragment>);
+    }
+    return <>{nodes}</>;
+  }
+
+  const target = validFav || validEv!;
   return (
     <>
-      {body.slice(0, fav.start)}
-      <mark style={{ background: '#F5DF98', color: '#2A211C', padding: '1px 3px', borderRadius: 3 }}>
-        {body.slice(fav.start, fav.end)}
+      {body.slice(0, target.start)}
+      <mark
+        ref={validEv ? (el) => { evidenceRef.current = el; } : undefined}
+        style={{ background: '#F5DF98', color: '#2A211C', padding: '1px 3px', borderRadius: 3 }}
+      >
+        {body.slice(target.start, target.end)}
       </mark>
-      {body.slice(fav.end)}
+      {body.slice(target.end)}
     </>
   );
 }
