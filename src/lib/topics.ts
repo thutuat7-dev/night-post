@@ -6,7 +6,7 @@ import {
   SHORT_MIN_WORDS,
   SHORT_TIMER_MINUTES,
 } from './config';
-import { isDayOpen } from './time';
+import { formatDayDateFromStart, isDayOpen } from './time';
 import type {
   ChartTemplate,
   ClientDraftTopic,
@@ -806,9 +806,10 @@ function buildRoomSchedule(roomId: string): ServerTopicDefinition[] {
 function hydrateTopic(
   topic: ServerTopicDefinition,
   dayIndex: number,
-  penfriendName?: string | null
+  penfriendName?: string | null,
+  startAtIso = DEFAULT_START_AT
 ): ClientPrompt {
-  const dateLabel = getDayDateLabel(dayIndex);
+  const dateLabel = getDayDateLabel(dayIndex, startAtIso);
   const friendLabel = penfriendName?.trim() || 'Penfriend';
   const greeting = topic.greetingTemplate
     ? topic.greetingTemplate
@@ -984,10 +985,10 @@ export function getOpenPromptForDay(
   }
 
   if (dayIndex === 1) {
-    return hydrateTopic(FIXED_DAY_1, 1, penfriendName);
+    return hydrateTopic(FIXED_DAY_1, 1, penfriendName, startAtIso);
   }
   if (dayIndex === 14) {
-    return hydrateTopic(FIXED_DAY_14, 14, penfriendName);
+    return hydrateTopic(FIXED_DAY_14, 14, penfriendName, startAtIso);
   }
 
   // Days 2–13: use the room's drafted topic_schedule if present
@@ -995,19 +996,19 @@ export function getOpenPromptForDay(
     const id = topicSchedule[dayIndex - 2];
     const drafted = id ? POOL_BY_ID.get(id) : undefined;
     if (drafted) {
-      return hydrateTopic(drafted, dayIndex, penfriendName);
+      return hydrateTopic(drafted, dayIndex, penfriendName, startAtIso);
     }
   }
 
   const schedule = buildRoomSchedule(roomId);
   const topic = schedule[dayIndex - 1];
   if (!topic) return null;
-  return hydrateTopic(topic, dayIndex, penfriendName);
+  return hydrateTopic(topic, dayIndex, penfriendName, startAtIso);
 }
 
 /**
  * Returns ONLY the date label (safe public calendar metadata) for any day 1–14.
  */
-export function getDayDateLabel(dayIndex: number): string {
-  return `Dec ${10 + dayIndex}`;
+export function getDayDateLabel(dayIndex: number, startAtIso = DEFAULT_START_AT): string {
+  return formatDayDateFromStart(dayIndex, startAtIso);
 }

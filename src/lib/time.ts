@@ -100,6 +100,24 @@ export function getDayOpenTime(dayIndex: number, startAtIso = DEFAULT_START_AT):
   return new Date(start.getTime() + (dayIndex - 1) * 24 * 60 * 60 * 1000);
 }
 
+/**
+ * Builds a 14-day writing window starting today at 00:00 Asia/Ho_Chi_Minh,
+ * unlocking for Phase 2 on Day 15 at 00:00 Asia/Ho_Chi_Minh.
+ */
+export function buildTodayScheduleWindow(now: Date): { startAt: string; unlockAt: string } {
+  const todayStr = getCalendarDateVN(now);
+  const start = new Date(`${todayStr}T00:00:00+07:00`);
+  const unlock = new Date(start.getTime() + TOTAL_DAYS * 24 * 60 * 60 * 1000);
+  return {
+    startAt: start.toISOString(),
+    unlockAt: unlock.toISOString(),
+  };
+}
+
+export function formatDayDateFromStart(dayIndex: number, startAtIso = DEFAULT_START_AT): string {
+  return formatShortDate(getDayOpenTime(dayIndex, startAtIso));
+}
+
 export function getWritingDeadline(unlockAtIso = DEFAULT_UNLOCK_AT): Date {
   // Dec 24 23:59:59.999 is 1ms before Dec 25 00:00:00
   return new Date(new Date(unlockAtIso).getTime() - 1);

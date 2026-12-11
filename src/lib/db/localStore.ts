@@ -487,4 +487,15 @@ export class LocalFileStore implements NightPostStore {
     writeDb(db);
     return db.reports[idx];
   }
+
+  async getPublicStats() {
+    const db = readDb();
+    const sealed = db.letters.filter((l) => l.status === 'sealed');
+    return {
+      totalRooms: db.rooms.length,
+      totalLetters: sealed.length,
+      totalReports: db.reports.length,
+      totalWords: sealed.reduce((sum, l) => sum + (l.word_count || 0), 0),
+    };
+  }
 }

@@ -3,15 +3,33 @@ import { buildSessionCookieHeader, createSessionToken, hashPin } from '@/lib/aut
 import { DEFAULT_START_AT, DEFAULT_UNLOCK_AT } from '@/lib/config';
 import { getStore } from '@/lib/db';
 import { generateRoomCode } from '@/lib/cryptoHelpers';
+import { checkGuessRateLimit } from '@/lib/rateLimit';
 import { validateDisplayName, validatePin } from '@/lib/rules';
+import { buildTodayScheduleWindow, getServerNow } from '@/lib/time';
 import type { StringColor } from '@/lib/types';
 
 export async function POST(req: Request) {
   try {
+    // Gentle anti-spam guard: max 12 rooms per IP per hour (skipped in test env)
+    if (process.env.NODE_ENV !== 'test') {
+      const ip =
+        req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
+        req.headers.get('x-real-ip') ||
+        'local';
+      const limit = checkGuessRateLimit(`room-create:${ip}`, Date.now(), 12, 60 * 60 * 1000);
+      if (!limit.allowed) {
+        return NextResponse.json(
+          { error: 'Too many rooms created recently. Please try again later.' },
+          { status: 429 }
+        );
+      }
+    }
+
     const body = (await req.json()) as {
       displayName?: string;
       pin?: string;
       stringColor?: StringColor;
+      scheduleMode?: 'today' | 'christmas';
     };
 
     const displayName = (body.displayName || '').trim();
@@ -32,6 +50,12 @@ export async function POST(req: Request) {
       );
     }
 
+    const now = getServerNow(req.headers.get('cookie'));
+    const schedule =
+      body.scheduleMode === 'today'
+        ? buildTodayScheduleWindow(now)
+        : { startAt: DEFAULT_START_AT, unlockAt: DEFAULT_UNLOCK_AT };
+
     const store = getStore();
     let code = generateRoomCode();
     for (let attempt = 0; attempt < 5; attempt++) {
@@ -42,8 +66,8 @@ export async function POST(req: Request) {
 
     const room = await store.createRoom({
       code,
-      start_at: DEFAULT_START_AT,
-      unlock_at: DEFAULT_UNLOCK_AT,
+      start_at: schedule.startAt,
+      unlock_at: schedule.unlockAt,
     });
 
     const pinHash = await hashPin(pin);
@@ -57,7 +81,12 @@ export async function POST(req: Request) {
     const token = createSessionToken(member.id, room.id);
     const res = NextResponse.json(
       {
-        room: { id: room.id, code: room.code },
+        room: {
+          id: room.id,
+          code: room.code,
+          startAt: room.start_at,
+          unlockAt: room.unlock_at,
+        },
         member: {
           id: member.id,
           displayName: member.display_name,

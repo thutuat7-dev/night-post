@@ -386,4 +386,19 @@ export class SupabaseStore implements NightPostStore {
     if (error) throw new Error(error.message);
     return normalizeReport(data as Record<string, unknown>);
   }
+
+  async getPublicStats() {
+    const [roomsRes, reportsRes, lettersRes] = await Promise.all([
+      this.client.from('rooms').select('id', { count: 'exact', head: true }),
+      this.client.from('reports').select('id', { count: 'exact', head: true }),
+      this.client.from('letters').select('word_count').eq('status', 'sealed'),
+    ]);
+    const sealedRows = (lettersRes.data || []) as Array<{ word_count?: number }>;
+    return {
+      totalRooms: roomsRes.count ?? 0,
+      totalLetters: sealedRows.length,
+      totalReports: reportsRes.count ?? 0,
+      totalWords: sealedRows.reduce((sum, r) => sum + Number(r.word_count || 0), 0),
+    };
+  }
 }

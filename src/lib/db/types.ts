@@ -117,4 +117,12 @@ export interface NightPostStore {
   listReportsByRoom(roomId: string): Promise<ReportRecord[]>;
   createReport(input: CreateReportInput): Promise<ReportRecord>;
   setReportThanks(reportId: string, thanksText: string, thanksAt: string): Promise<ReportRecord>;
+
+  // Anonymous aggregate stats
+  getPublicStats(): Promise<{
+    totalRooms: number;
+    totalLetters: number;
+    totalReports: number;
+    totalWords: number;
+  }>;
 }

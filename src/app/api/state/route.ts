@@ -78,7 +78,7 @@ export async function GET(req: Request) {
 
     days.push({
       dayIndex: d,
-      dateLabel: getDayDateLabel(d),
+      dateLabel: getDayDateLabel(d, room.start_at),
       isOpen: isDayOpen(d, now, room.start_at),
       isToday: todayDayIndex === d,
       myStatus: !myLetter ? 'none' : myLetter.status,
