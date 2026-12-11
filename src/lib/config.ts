@@ -9,8 +9,15 @@ export const DEFAULT_UNLOCK_AT =
   process.env.NIGHT_POST_UNLOCK_AT || '2026-12-25T00:00:00+07:00';
 
 export const TOTAL_DAYS = 14;
-export const MIN_LETTER_WORDS = 150;
-export const MIN_REPORT_COMMENT_WORDS = 30;
+
+// Length levels (replaces fixed 150 words / 20 min)
+export const SHORT_MIN_WORDS = 80;
+export const LONG_MIN_WORDS = 120;
+export const SHORT_TIMER_MINUTES = 10;
+export const LONG_TIMER_MINUTES = 15;
+export const MIN_LETTER_WORDS = SHORT_MIN_WORDS; // default floor
+
+export const MIN_REPORT_COMMENT_WORDS = 20;
 export const MAX_CORRECTIONS = 5;
 export const MAX_THANKS_CHARS = 200;
 export const MAX_SECRET_WORD_CHARS = 30;

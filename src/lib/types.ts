@@ -1,6 +1,18 @@
 export type StringColor = 'brick_red' | 'pine_green';
 
-export type PromptKind = 'letter' | 'pie' | 'line' | 'process' | 'maps';
+export type PromptKind =
+  | 'letter'
+  | 'pie'
+  | 'line'
+  | 'table'
+  | 'process'
+  | 'maps'
+  | 'task2'
+  | 'diary';
+
+export type LengthLevel = 'short' | 'long';
+
+export type TopicHeading = 'WRITING TASK 1' | 'WRITING TASK 2' | 'DIARY ENTRY';
 
 export type ReactionStickerId =
   | 'laughing_puppy'
@@ -11,6 +23,22 @@ export type ReactionStickerId =
   | 'wow'
   | 'sleepy_bird'
   | 'thumbs_up_mitten';
+
+export interface ChartTemplate {
+  kind: 'line' | 'pie' | 'table' | 'maps' | 'process';
+  note: string;
+  categories?: string[];
+  columns?: string[];
+  rows?: string[];
+  units?: string;
+  itemCount?: number;
+}
+
+export interface TopicTips {
+  plan: string[];
+  phrases: string[];
+  watchOut: string;
+}
 
 export interface RoomRecord {
   id: string;
@@ -29,10 +57,12 @@ export interface MemberRecord {
   created_at: string;
 }
 
-export interface LetterQuiz {
+export interface LetterQuizInput {
   question: string;
-  options: [string, string, string];
-  answerIndex: number; // 0, 1, or 2
+  options: [string, string, string, string];
+  correctIndex: number; // 0..3
+  evidenceStart: number | null;
+  evidenceEnd: number | null;
 }
 
 export interface LetterRecord {
@@ -52,7 +82,12 @@ export interface LetterRecord {
   hint_first: string | null;
   lie_index: number | null;
   lie_facts: string[] | null;
-  quiz?: LetterQuiz | null;
+  // Reading check (Days 2-14)
+  quiz_question?: string | null;
+  quiz_options?: [string, string, string, string] | null;
+  quiz_correct?: number | null;
+  quiz_evidence_start?: number | null;
+  quiz_evidence_end?: number | null;
   tree_f?: number | null;
   tree_angle?: number | null;
   status: 'draft' | 'sealed';
@@ -69,7 +104,9 @@ export interface PickRecord {
   solved_at: string | null;
   attempts: number;
   lie_guess: number | null;
-  quiz_guess?: number | null;
+  quiz_choice?: number | null; // real index 0..3
+  quiz_correct?: boolean | null;
+  quiz_answered_at?: number | null; // epoch ms bigint
   created_at: string;
 }
 
@@ -102,15 +139,39 @@ export interface ReportRecord {
 }
 
 export interface ClientPrompt {
+  id: string;
   dayIndex: number;
   dateLabel: string;
+  title: string;
   kind: PromptKind;
-  heading: string;
+  level: LengthLevel;
+  heading: TopicHeading;
+  timeMinutes: number;
+  minWords: number;
   situation: string;
-  bullets: [string, string, string];
+  instruction?: string | null;
+  bullets: string[];
+  footer: string;
   greeting: string | null;
   greetingEditable: boolean;
   hasLieMiniGame: boolean;
+  requiresReadingQuiz: boolean;
+  chartTemplate: ChartTemplate | null;
+  tips: TopicTips;
+}
+
+export interface ClientReadingQuiz {
+  question: string;
+  options: [string, string, string, string]; // shuffled for reader, real order for author
+  answered: boolean;
+  // Populated ONLY after the reader has answered!
+  choice?: number; // display index chosen by reader
+  chosenLetter?: 'A' | 'B' | 'C' | 'D';
+  chosenText?: string;
+  correct?: boolean;
+  correctDisplayIndex?: number;
+  evidence?: { start: number; end: number } | null;
+  readerName?: string;
 }
 
 export interface TreeOrnament {
@@ -163,22 +224,13 @@ export interface ActivePickSummary {
   hasReport: boolean;
   stampUrl: string | null;
   authorName: string;
-  secretLen: number | null; // only populated when attempts >= 3
-  hintPattern: string | null; // only populated when attempts >= 3
-  hintFirst: string | null; // only populated when attempts >= 5
-  secretPlain: string | null; // ONLY populated when solved === true
+  secretLen: number | null;
+  hintPattern: string | null;
+  hintFirst: string | null;
+  secretPlain?: string | null;
 }
 
 export interface RoomStateResponse {
-  serverNowIso: string;
-  displayDate: string;
-  phase: 'before_start' | 'writing' | 'opening';
-  daysUntilChristmas: number;
-  openDayCount: number;
-  todayDayIndex: number | null;
-  secondsUntilMidnight: number;
-  isDevMode: boolean;
-  simulatedTimeIso: string | null;
   room: {
     id: string;
     code: string;
@@ -195,20 +247,30 @@ export interface RoomStateResponse {
     displayName: string;
     stringColor: StringColor;
   } | null;
+  serverNowIso: string;
+  displayDate: string;
+  phase: 'before_start' | 'writing' | 'opening';
+  daysUntilChristmas: number;
+  secondsUntilMidnight: number;
+  openDayCount: number;
+  todayDayIndex: number | null;
+  totalSealedCount: number;
   days: DaySummary[];
   ornaments: TreeOrnament[];
-  totalSealedCount: number;
   phase2: {
     canPickToday: boolean;
-    activePick: ActivePickSummary | null;
     blockedByDayIndex: number | null;
-    blockedByLetterId: string | null;
+    blockedByLetterId?: string | null;
+    activePick: ActivePickSummary | null;
     remainingUnpickedCount: number;
   };
   newReportBadges: Array<{
-    dayIndex: number;
     letterId: string;
-    reportId: string;
+    dayIndex: number;
     overall: number;
+    reportId: string;
   }>;
+  allOpenedBothSides?: boolean;
+  isDevMode: boolean;
+  simulatedTimeIso: string | null;
 }
