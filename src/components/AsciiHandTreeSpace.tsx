@@ -422,7 +422,7 @@ export function AsciiHandTreeSpace({
           }
         }
         const script = document.createElement('script');
-        script.src = 'https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js';
+        script.src = '/mediapipe/hands/hands.js';
         script.dataset.mpHands = '1';
         script.async = true;
         script.onload = () => {
@@ -470,8 +470,7 @@ export function AsciiHandTreeSpace({
 
         if (typeof window.Hands === 'function') {
           handsDetector = new window.Hands({
-            locateFile: (file: string) =>
-              `https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/${file}`,
+            locateFile: (file: string) => `/mediapipe/hands/${file}`,
           });
           handsDetector.setOptions({
             maxNumHands: 2,
