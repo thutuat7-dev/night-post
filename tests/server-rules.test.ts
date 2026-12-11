@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { POST as createRoom } from '@/app/api/rooms/route';
 import { POST as joinRoom } from '@/app/api/rooms/[code]/join/route';
 import { GET as getState } from '@/app/api/state/route';
+import { GET as getTopicDraft, POST as postTopicDraft } from '@/app/api/topic-draft/route';
 import { GET as getDay } from '@/app/api/days/[dayIndex]/route';
 import { POST as sealDay } from '@/app/api/days/[dayIndex]/seal/route';
 import { POST as createPick } from '@/app/api/picks/route';
@@ -129,6 +130,90 @@ describe('Night Post server locking & API rules', () => {
     expect(d2.status).toBe(403);
     const d2Text = await d2.text();
     expect(d2Text).not.toContain('pie chart');
+  });
+
+  it('runs one-time Topic Draft for both members without leaking hidden tags or full tasks, then locks schedule permanently', async () => {
+    setDevSimulatedTime('2026-12-12T10:00:00+07:00');
+
+    // Before draft completes, state flags needsDraft = true, Day 1 is open, Day 2 is blocked until schedule built
+    const preState = await (
+      await getState(new Request('http://localhost/api/state', { headers: { cookie: linhCookie } }))
+    ).json();
+    expect(preState.topicDraft.needsDraft).toBe(true);
+
+    const day2BeforeDraft = await getDay(
+      new Request('http://localhost/api/days/2', { headers: { cookie: linhCookie } }),
+      { params: Promise.resolve({ dayIndex: '2' }) }
+    );
+    expect(day2BeforeDraft.status).toBe(403);
+
+    // GET /api/topic-draft returns 28 teasers ONLY (zero hidden tags, zero situations/bullets/tips)
+    const draftRes = await getTopicDraft(
+      new Request('http://localhost/api/topic-draft', { headers: { cookie: linhCookie } })
+    );
+    expect(draftRes.status).toBe(200);
+    const draftJson = await draftRes.json();
+    expect(draftJson.status).toBe('drafting');
+    expect(draftJson.pool).toHaveLength(28);
+    for (const item of draftJson.pool) {
+      expect(Object.keys(item).sort()).toEqual(['format', 'id', 'level', 'teaser']);
+      expect(item.tag).toBeUndefined();
+      expect(item.situation).toBeUndefined();
+    }
+
+    // Linh picks 8 topics -> waiting_partner
+    const linhPickRes = await postTopicDraft(
+      new Request('http://localhost/api/topic-draft', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', cookie: linhCookie },
+        body: JSON.stringify({ picks: ['01', '02', '09', '13', '14', '15', '25', '28'] }),
+      })
+    );
+    expect(linhPickRes.status).toBe(200);
+    expect(await linhPickRes.json()).toEqual({ status: 'waiting_partner', scheduleReady: false });
+
+    // Duplicate pick by Linh rejected
+    const dupPick = await postTopicDraft(
+      new Request('http://localhost/api/topic-draft', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', cookie: linhCookie },
+        body: JSON.stringify({ picks: ['01', '02', '09', '13', '14', '15', '25', '28'] }),
+      })
+    );
+    expect(dupPick.status).toBe(409);
+
+    // Mei picks 8 topics (all short topics so Day 2 is guaranteed short 80w) -> schedule auto-builds!
+    const meiPickRes = await postTopicDraft(
+      new Request('http://localhost/api/topic-draft', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', cookie: meiCookie },
+        body: JSON.stringify({ picks: ['01', '03', '09', '13', '14', '16', '17', '26'] }),
+      })
+    );
+    expect(meiPickRes.status).toBe(200);
+    expect(await meiPickRes.json()).toEqual({ status: 'complete', scheduleReady: true });
+
+    // After schedule exists, needsDraft is permanently false and /api/topic-draft reports complete
+    const postState = await (
+      await getState(new Request('http://localhost/api/state', { headers: { cookie: linhCookie } }))
+    ).json();
+    expect(postState.topicDraft.needsDraft).toBe(false);
+
+    const draftAfter = await (
+      await getTopicDraft(new Request('http://localhost/api/topic-draft', { headers: { cookie: meiCookie } }))
+    ).json();
+    expect(draftAfter.status).toBe('complete');
+
+    // Day 2 now opens with one of the drafted topics!
+    const day2AfterDraft = await getDay(
+      new Request('http://localhost/api/days/2', { headers: { cookie: linhCookie } }),
+      { params: Promise.resolve({ dayIndex: '2' }) }
+    );
+    expect(day2AfterDraft.status).toBe(200);
+    const day2Json = await day2AfterDraft.json();
+    expect(['01', '02', '03', '09', '13', '14', '15', '16', '17', '25', '26', '28']).toContain(
+      day2Json.prompt.id
+    );
   });
 
   it('enforces length levels (120w Day 1, 80w Day 2), Day 2-14 reading quiz validation, and sealing deadlines', async () => {
