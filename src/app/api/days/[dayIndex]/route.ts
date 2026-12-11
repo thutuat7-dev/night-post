@@ -1,0 +1,82 @@
+import { NextResponse } from 'next/server';
+import { getStore } from '@/lib/db';
+import { requireRoomAuth } from '@/lib/serverHelpers';
+import { getSignedStampUrl } from '@/lib/storage';
+import { isDayOpen, isWritingPhase } from '@/lib/time';
+import { getOpenPromptForDay } from '@/lib/topics';
+
+export async function GET(
+  req: Request,
+  context: { params: Promise<{ dayIndex: string }> }
+) {
+  const auth = await requireRoomAuth(req);
+  if (!auth.ok) return auth.response;
+  const { room, me, partner, now } = auth.ctx;
+
+  const { dayIndex: rawDay } = await context.params;
+  const dayIndex = Number(rawDay);
+  if (!Number.isInteger(dayIndex) || dayIndex < 1 || dayIndex > 14) {
+    return NextResponse.json({ error: 'Invalid day index.' }, { status: 400 });
+  }
+
+  // Strictly block future days so future prompts are never returned
+  if (!isDayOpen(dayIndex, now, room.start_at)) {
+    return NextResponse.json(
+      { error: 'This door is still locked until its day opens.' },
+      { status: 403 }
+    );
+  }
+
+  const prompt = getOpenPromptForDay(dayIndex, now, partner?.display_name, room.start_at);
+  if (!prompt) {
+    return NextResponse.json({ error: 'Prompt not available yet.' }, { status: 403 });
+  }
+
+  const store = getStore();
+  const myLetter = await store.getLetterByAuthorDay(room.id, me.id, dayIndex);
+  const writingAllowed = isWritingPhase(now, room.start_at, room.unlock_at);
+
+  // If draft: author may read and continue editing their own draft.
+  if (myLetter && myLetter.status === 'draft') {
+    return NextResponse.json({
+      prompt,
+      writingAllowed,
+      status: 'draft',
+      draft: {
+        greeting: myLetter.greeting,
+        body: myLetter.body,
+        wordCount: myLetter.word_count,
+        checklist: myLetter.checklist,
+        lieIndex: myLetter.lie_index,
+        lieFacts: myLetter.lie_facts || ['', '', '', ''],
+        quiz: myLetter.quiz ?? null,
+        updatedAt: myLetter.updated_at,
+      },
+    });
+  }
+
+  // If sealed: author CANNOT re-read body until the other person has opened (solved) it!
+  if (myLetter && myLetter.status === 'sealed') {
+    const pick = await store.getPickByLetter(myLetter.id);
+    const solvedByPartner = Boolean(pick?.solved_at);
+    const stampUrl = await getSignedStampUrl(myLetter.stamp_path, room.id);
+
+    return NextResponse.json({
+      prompt,
+      writingAllowed: false,
+      status: 'sealed',
+      letterId: myLetter.id,
+      sealedAt: myLetter.sealed_at,
+      stampUrl,
+      wordCount: myLetter.word_count,
+      solvedByPartner,
+    });
+  }
+
+  return NextResponse.json({
+    prompt,
+    writingAllowed,
+    status: 'none',
+    draft: null,
+  });
+}
