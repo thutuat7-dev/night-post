@@ -8,6 +8,7 @@ import { DevTimeBar } from './DevTimeBar';
 import { LetterReaderAndReport } from './LetterReaderAndReport';
 import { OnboardingGate } from './OnboardingGate';
 import { Phase2GuessModal } from './Phase2GuessModal';
+import { TopicDraftScreen } from './TopicDraftScreen';
 import { WritingStudio } from './WritingStudio';
 import { PuppyHouseCalendar } from './illustrations/PuppyHouseCalendar';
 import { SnowyNightScene } from './illustrations/SnowyNightScene';
@@ -188,6 +189,7 @@ export function NightPostApp({ initialRoomCode = '' }: { initialRoomCode?: strin
 
   const isOnHomeHouse =
     Boolean(state) &&
+    !state?.topicDraft?.needsDraft &&
     !inTreeSpace &&
     !showKeepsake &&
     writingDay === null &&
@@ -421,6 +423,16 @@ export function NightPostApp({ initialRoomCode = '' }: { initialRoomCode?: strin
                     setShowKeepsake(false);
                     setReadingLetterId(letterId);
                   }}
+                />
+              </div>
+            ) : state.topicDraft?.needsDraft ? (
+              <div onClick={(e) => e.stopPropagation()}>
+                <TopicDraftScreen
+                  roomCode={state.room.code}
+                  day1Open={Boolean(state.days[0]?.isOpen)}
+                  day1Sealed={state.days[0]?.myStatus === 'sealed'}
+                  onWriteDay1={() => setWritingDay(1)}
+                  onComplete={() => refreshState()}
                 />
               </div>
             ) : (
