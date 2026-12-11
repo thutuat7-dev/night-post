@@ -116,12 +116,19 @@ export async function generateDemoStampBuffer(
                <rect x="174" y="182" width="44" height="36" rx="18" fill="#B8352E" stroke="#2B2622" stroke-width="5"/>
                <rect x="96" y="246" width="108" height="32" rx="10" fill="#FDFBF4" stroke="#2B2622" stroke-width="5"/>`;
 
+  const dayDots = Array.from({ length: Math.min(dayIndex, 5) }, (_, idx) => {
+    const cx = 150 + (idx - (Math.min(dayIndex, 5) - 1) / 2) * 18;
+    return `<circle cx="${cx}" cy="368" r="5" fill="#8E1F24"/>`;
+  }).join('');
+
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="400" viewBox="0 0 300 400">
     <rect x="8" y="8" width="284" height="384" rx="14" fill="#F3EBD8" stroke="#2B2622" stroke-width="4" stroke-dasharray="10 6"/>
     <rect x="24" y="24" width="252" height="320" rx="8" fill="${bgHex}" stroke="#2B2622" stroke-width="3"/>
     ${motifSvg}
-    <text x="36" y="54" font-family="sans-serif" font-size="18" font-weight="700" fill="#2B2622">2026</text>
-    <text x="150" y="378" text-anchor="middle" font-family="sans-serif" font-size="22" font-weight="800" fill="#8E1F24">DAY ${dayIndex} · NIGHT POST</text>
+    <circle cx="238" cy="60" r="24" fill="none" stroke="#8E1F24" stroke-width="2.5" stroke-dasharray="5 3" opacity="0.65"/>
+    <circle cx="238" cy="60" r="15" fill="none" stroke="#8E1F24" stroke-width="1.8" opacity="0.55"/>
+    <line x1="210" y1="60" x2="266" y2="60" stroke="#8E1F24" stroke-width="1.6" opacity="0.55"/>
+    ${dayDots}
   </svg>`;
 
   return sharp(Buffer.from(svg)).png().toBuffer();

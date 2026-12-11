@@ -174,7 +174,7 @@ export async function POST(req: Request) {
       updated_at: sealTime,
     });
 
-    // Day 3 from Linh (UNOPENED — secret word: "cocoa")
+    // Day 3 from Linh (UNOPENED — secret word: "mug", Vietnamese Telex-safe!)
     await store.sealLetter({
       room_id: room.id,
       author_id: linh.id,
@@ -185,7 +185,7 @@ export async function POST(req: Request) {
       checklist: [true, true, true],
       stamp_path: stLinh3.stampPath,
       thumb_path: stLinh3.thumbPath,
-      ...secretFields('cocoa'),
+      ...secretFields('mug'),
       lie_index: null,
       lie_facts: null,
       quiz_question: 'Where does the writer recommend trying the winter snack?',
@@ -314,7 +314,7 @@ export async function POST(req: Request) {
       {
         room: { id: room.id, code: room.code },
         member: { id: alex.id, displayName: alex.display_name, stringColor: alex.string_color },
-        demoHints: { day2Secret: 'snowman', day3Secret: 'cocoa' },
+        demoHints: { day2Secret: 'snowman', day3Secret: 'mug' },
       },
       { status: 201 }
     );

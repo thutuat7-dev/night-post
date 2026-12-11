@@ -472,7 +472,7 @@ export function NightPostApp({ initialRoomCode = '' }: { initialRoomCode?: strin
                           fontWeight: 700,
                         }}
                       >
-                        ✦ Demo Tour: tap the tree below &amp; pluck Day 2 (word: <strong>snowman</strong>) or Day 3 (<strong>cocoa</strong>)!
+                        ✦ Demo Tour: tap the tree below &amp; pluck Day 2 (word: <strong>snowman</strong>) or Day 3 (<strong>mug</strong>)!
                       </span>
                     )}
 
