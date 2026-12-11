@@ -164,7 +164,11 @@ export class LocalFileStore implements NightPostStore {
         checklist: input.checklist,
         lie_index: input.lie_index,
         lie_facts: input.lie_facts,
-        quiz: input.quiz ?? null,
+        quiz_question: input.quiz_question ?? null,
+        quiz_options: input.quiz_options ?? null,
+        quiz_correct: input.quiz_correct ?? null,
+        quiz_evidence_start: input.quiz_evidence_start ?? null,
+        quiz_evidence_end: input.quiz_evidence_end ?? null,
         updated_at: input.updated_at,
       };
       db.letters[existingIdx] = updated;
@@ -189,7 +193,11 @@ export class LocalFileStore implements NightPostStore {
       hint_first: null,
       lie_index: input.lie_index,
       lie_facts: input.lie_facts,
-      quiz: input.quiz ?? null,
+      quiz_question: input.quiz_question ?? null,
+      quiz_options: input.quiz_options ?? null,
+      quiz_correct: input.quiz_correct ?? null,
+      quiz_evidence_start: input.quiz_evidence_start ?? null,
+      quiz_evidence_end: input.quiz_evidence_end ?? null,
       status: 'draft',
       sealed_at: null,
       updated_at: input.updated_at,
@@ -227,7 +235,11 @@ export class LocalFileStore implements NightPostStore {
         hint_first: input.hint_first,
         lie_index: input.lie_index,
         lie_facts: input.lie_facts,
-        quiz: input.quiz ?? existing.quiz ?? null,
+        quiz_question: input.quiz_question ?? existing.quiz_question ?? null,
+        quiz_options: input.quiz_options ?? existing.quiz_options ?? null,
+        quiz_correct: input.quiz_correct ?? existing.quiz_correct ?? null,
+        quiz_evidence_start: input.quiz_evidence_start ?? existing.quiz_evidence_start ?? null,
+        quiz_evidence_end: input.quiz_evidence_end ?? existing.quiz_evidence_end ?? null,
         status: 'sealed',
         sealed_at: input.sealed_at,
         updated_at: input.updated_at,
@@ -254,7 +266,11 @@ export class LocalFileStore implements NightPostStore {
       hint_first: input.hint_first,
       lie_index: input.lie_index,
       lie_facts: input.lie_facts,
-      quiz: input.quiz ?? null,
+      quiz_question: input.quiz_question ?? null,
+      quiz_options: input.quiz_options ?? null,
+      quiz_correct: input.quiz_correct ?? null,
+      quiz_evidence_start: input.quiz_evidence_start ?? null,
+      quiz_evidence_end: input.quiz_evidence_end ?? null,
       status: 'sealed',
       sealed_at: input.sealed_at,
       updated_at: input.updated_at,
@@ -364,11 +380,21 @@ export class LocalFileStore implements NightPostStore {
     return db.picks[idx];
   }
 
-  async setPickQuizGuess(pickId: string, quizGuess: number): Promise<PickRecord> {
+  async setPickQuizAnswer(
+    pickId: string,
+    choice: number,
+    correct: boolean,
+    answeredAt: number
+  ): Promise<PickRecord> {
     const db = readDb();
     const idx = db.picks.findIndex((p) => p.id === pickId);
     if (idx === -1) throw new Error('Pick not found');
-    db.picks[idx] = { ...db.picks[idx], quiz_guess: quizGuess };
+    db.picks[idx] = {
+      ...db.picks[idx],
+      quiz_choice: choice,
+      quiz_correct: correct,
+      quiz_answered_at: answeredAt,
+    };
     writeDb(db);
     return db.picks[idx];
   }

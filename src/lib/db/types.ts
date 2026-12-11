@@ -1,5 +1,4 @@
 import type {
-  LetterQuiz,
   LetterRecord,
   MemberRecord,
   PickRecord,
@@ -31,7 +30,11 @@ export interface UpsertDraftInput {
   checklist: [boolean, boolean, boolean];
   lie_index: number | null;
   lie_facts: string[] | null;
-  quiz?: LetterQuiz | null;
+  quiz_question?: string | null;
+  quiz_options?: [string, string, string, string] | null;
+  quiz_correct?: number | null;
+  quiz_evidence_start?: number | null;
+  quiz_evidence_end?: number | null;
   updated_at: string;
 }
 
@@ -99,7 +102,12 @@ export interface NightPostStore {
   incrementPickAttempts(pickId: string): Promise<PickRecord>;
   markPickSolved(pickId: string, solvedAt: string): Promise<PickRecord>;
   setPickLieGuess(pickId: string, lieGuess: number): Promise<PickRecord>;
-  setPickQuizGuess(pickId: string, quizGuess: number): Promise<PickRecord>;
+  setPickQuizAnswer(
+    pickId: string,
+    choice: number,
+    correct: boolean,
+    answeredAt: number
+  ): Promise<PickRecord>;
 
   // Reports
   getReportById(id: string): Promise<ReportRecord | null>;

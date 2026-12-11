@@ -20,6 +20,21 @@ function coerceNumber(val: unknown): number {
   return typeof val === 'number' ? val : Number(val);
 }
 
+function coerceNullableNumber(val: unknown): number | null {
+  if (val === null || val === undefined) return null;
+  const n = typeof val === 'number' ? val : Number(val);
+  return Number.isFinite(n) ? n : null;
+}
+
+function normalizePick(row: Record<string, unknown>): PickRecord {
+  return {
+    ...(row as unknown as PickRecord),
+    quiz_choice: coerceNullableNumber(row.quiz_choice),
+    quiz_correct: typeof row.quiz_correct === 'boolean' ? row.quiz_correct : null,
+    quiz_answered_at: coerceNullableNumber(row.quiz_answered_at),
+  };
+}
+
 function normalizeReport(row: Record<string, unknown>): ReportRecord {
   return {
     ...(row as unknown as ReportRecord),
@@ -179,7 +194,7 @@ export class SupabaseStore implements NightPostStore {
   async getPickById(id: string): Promise<PickRecord | null> {
     const { data, error } = await this.client.from('picks').select('*').eq('id', id).maybeSingle();
     if (error) throw new Error(error.message);
-    return (data as PickRecord) || null;
+    return data ? normalizePick(data as Record<string, unknown>) : null;
   }
 
   async getPickByReaderDate(readerId: string, pickDate: string): Promise<PickRecord | null> {
@@ -190,7 +205,7 @@ export class SupabaseStore implements NightPostStore {
       .eq('pick_date', pickDate)
       .maybeSingle();
     if (error) throw new Error(error.message);
-    return (data as PickRecord) || null;
+    return data ? normalizePick(data as Record<string, unknown>) : null;
   }
 
   async getPickByReaderLetter(readerId: string, letterId: string): Promise<PickRecord | null> {
@@ -201,7 +216,7 @@ export class SupabaseStore implements NightPostStore {
       .eq('letter_id', letterId)
       .maybeSingle();
     if (error) throw new Error(error.message);
-    return (data as PickRecord) || null;
+    return data ? normalizePick(data as Record<string, unknown>) : null;
   }
 
   async getPickByLetter(letterId: string): Promise<PickRecord | null> {
@@ -211,7 +226,7 @@ export class SupabaseStore implements NightPostStore {
       .eq('letter_id', letterId)
       .maybeSingle();
     if (error) throw new Error(error.message);
-    return (data as PickRecord) || null;
+    return data ? normalizePick(data as Record<string, unknown>) : null;
   }
 
   async listPicksByRoom(roomId: string): Promise<PickRecord[]> {
@@ -221,7 +236,7 @@ export class SupabaseStore implements NightPostStore {
       .eq('room_id', roomId)
       .order('created_at', { ascending: true });
     if (error) throw new Error(error.message);
-    return (data as PickRecord[]) || [];
+    return (data || []).map((row) => normalizePick(row as Record<string, unknown>));
   }
 
   async listPicksByReader(readerId: string): Promise<PickRecord[]> {
@@ -231,13 +246,13 @@ export class SupabaseStore implements NightPostStore {
       .eq('reader_id', readerId)
       .order('created_at', { ascending: true });
     if (error) throw new Error(error.message);
-    return (data as PickRecord[]) || [];
+    return (data || []).map((row) => normalizePick(row as Record<string, unknown>));
   }
 
   async createPick(input: CreatePickInput): Promise<PickRecord> {
     const { data, error } = await this.client.from('picks').insert(input).select().single();
     if (error) throw new Error(error.message);
-    return data as PickRecord;
+    return normalizePick(data as Record<string, unknown>);
   }
 
   async incrementPickAttempts(pickId: string): Promise<PickRecord> {
@@ -250,7 +265,7 @@ export class SupabaseStore implements NightPostStore {
       .select()
       .single();
     if (error) throw new Error(error.message);
-    return data as PickRecord;
+    return normalizePick(data as Record<string, unknown>);
   }
 
   async markPickSolved(pickId: string, solvedAt: string): Promise<PickRecord> {
@@ -261,7 +276,7 @@ export class SupabaseStore implements NightPostStore {
       .select()
       .single();
     if (error) throw new Error(error.message);
-    return data as PickRecord;
+    return normalizePick(data as Record<string, unknown>);
   }
 
   async setPickLieGuess(pickId: string, lieGuess: number): Promise<PickRecord> {
@@ -272,18 +287,27 @@ export class SupabaseStore implements NightPostStore {
       .select()
       .single();
     if (error) throw new Error(error.message);
-    return data as PickRecord;
+    return normalizePick(data as Record<string, unknown>);
   }
 
-  async setPickQuizGuess(pickId: string, quizGuess: number): Promise<PickRecord> {
+  async setPickQuizAnswer(
+    pickId: string,
+    choice: number,
+    correct: boolean,
+    answeredAt: number
+  ): Promise<PickRecord> {
     const { data, error } = await this.client
       .from('picks')
-      .update({ quiz_guess: quizGuess })
+      .update({
+        quiz_choice: choice,
+        quiz_correct: correct,
+        quiz_answered_at: answeredAt,
+      })
       .eq('id', pickId)
       .select()
       .single();
     if (error) throw new Error(error.message);
-    return data as PickRecord;
+    return normalizePick(data as Record<string, unknown>);
   }
 
   async getReportById(id: string): Promise<ReportRecord | null> {
