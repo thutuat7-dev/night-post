@@ -8,7 +8,11 @@ import { getSupabaseStoreIfEnabled } from './db';
 const BUCKET = process.env.SUPABASE_STAMPS_BUCKET || 'stamps';
 
 function getLocalStampsDir(): string {
-  const base = process.env.NIGHT_POST_DATA_DIR || path.join(process.cwd(), '.night-post-data');
+  const base =
+    process.env.NIGHT_POST_DATA_DIR ||
+    (process.env.VERCEL
+      ? path.join('/tmp', '.night-post-data')
+      : path.join(process.cwd(), '.night-post-data'));
   return path.join(base, 'stamps');
 }
 

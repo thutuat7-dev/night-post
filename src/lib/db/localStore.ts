@@ -27,7 +27,9 @@ interface LocalDbSchema {
 }
 
 function getDataDir(): string {
-  return process.env.NIGHT_POST_DATA_DIR || path.join(process.cwd(), '.night-post-data');
+  if (process.env.NIGHT_POST_DATA_DIR) return process.env.NIGHT_POST_DATA_DIR;
+  if (process.env.VERCEL) return path.join('/tmp', '.night-post-data');
+  return path.join(process.cwd(), '.night-post-data');
 }
 
 function getDbFilePath(): string {

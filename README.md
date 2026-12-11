@@ -1,5 +1,7 @@
 # Night Post
 
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fthutuat7-dev%2Fnight-post&env=SUPABASE_URL,SUPABASE_SERVICE_ROLE_KEY,SESSION_SECRET,SECRET_WORD_SALT&project-name=night-post&repository-name=night-post)
+
 A cozy, hand-drawn wax-crayon **two-person Advent letter calendar** built with Next.js App Router, TypeScript, HTML5 Canvas, MediaPipe Hands, and Supabase.
 
 Two penfriends practising English together write one daily prompt-based letter from **Dec 11–24**, draw a custom-shaped crayon stamp sealed with a secret word, hang it on their shared **3D Crayon Christmas Tree**, and from **Dec 25 onward** pluck and unseal one envelope a day!
