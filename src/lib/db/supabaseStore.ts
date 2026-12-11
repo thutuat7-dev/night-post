@@ -1,0 +1,339 @@
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import type {
+  LetterRecord,
+  MemberRecord,
+  PickRecord,
+  ReportRecord,
+  RoomRecord,
+} from '../types';
+import type {
+  CreateMemberInput,
+  CreatePickInput,
+  CreateReportInput,
+  CreateRoomInput,
+  NightPostStore,
+  SealLetterInput,
+  UpsertDraftInput,
+} from './types';
+
+function coerceNumber(val: unknown): number {
+  return typeof val === 'number' ? val : Number(val);
+}
+
+function normalizeReport(row: Record<string, unknown>): ReportRecord {
+  return {
+    ...(row as unknown as ReportRecord),
+    ta: coerceNumber(row.ta),
+    cc: coerceNumber(row.cc),
+    lr: coerceNumber(row.lr),
+    gra: coerceNumber(row.gra),
+    overall: coerceNumber(row.overall),
+    corrections: Array.isArray(row.corrections) ? (row.corrections as ReportRecord['corrections']) : [],
+  };
+}
+
+export class SupabaseStore implements NightPostStore {
+  private client: SupabaseClient;
+
+  constructor(url: string, serviceRoleKey: string) {
+    this.client = createClient(url, serviceRoleKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+  }
+
+  getClient(): SupabaseClient {
+    return this.client;
+  }
+
+  async createRoom(input: CreateRoomInput): Promise<RoomRecord> {
+    const { data, error } = await this.client.from('rooms').insert(input).select().single();
+    if (error) throw new Error(error.message);
+    return data as RoomRecord;
+  }
+
+  async getRoomById(id: string): Promise<RoomRecord | null> {
+    const { data, error } = await this.client.from('rooms').select('*').eq('id', id).maybeSingle();
+    if (error) throw new Error(error.message);
+    return (data as RoomRecord) || null;
+  }
+
+  async getRoomByCode(code: string): Promise<RoomRecord | null> {
+    const { data, error } = await this.client
+      .from('rooms')
+      .select('*')
+      .eq('code', code.trim().toUpperCase())
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    return (data as RoomRecord) || null;
+  }
+
+  async createMember(input: CreateMemberInput): Promise<MemberRecord> {
+    const { data, error } = await this.client.from('members').insert(input).select().single();
+    if (error) throw new Error(error.message);
+    return data as MemberRecord;
+  }
+
+  async getMemberById(id: string): Promise<MemberRecord | null> {
+    const { data, error } = await this.client.from('members').select('*').eq('id', id).maybeSingle();
+    if (error) throw new Error(error.message);
+    return (data as MemberRecord) || null;
+  }
+
+  async listMembersByRoom(roomId: string): Promise<MemberRecord[]> {
+    const { data, error } = await this.client
+      .from('members')
+      .select('*')
+      .eq('room_id', roomId)
+      .order('created_at', { ascending: true });
+    if (error) throw new Error(error.message);
+    return (data as MemberRecord[]) || [];
+  }
+
+  async getLetterById(id: string): Promise<LetterRecord | null> {
+    const { data, error } = await this.client.from('letters').select('*').eq('id', id).maybeSingle();
+    if (error) throw new Error(error.message);
+    return (data as LetterRecord) || null;
+  }
+
+  async getLetterByAuthorDay(
+    roomId: string,
+    authorId: string,
+    dayIndex: number
+  ): Promise<LetterRecord | null> {
+    const { data, error } = await this.client
+      .from('letters')
+      .select('*')
+      .eq('room_id', roomId)
+      .eq('author_id', authorId)
+      .eq('day_index', dayIndex)
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    return (data as LetterRecord) || null;
+  }
+
+  async listLettersByRoom(roomId: string): Promise<LetterRecord[]> {
+    const { data, error } = await this.client
+      .from('letters')
+      .select('*')
+      .eq('room_id', roomId)
+      .order('day_index', { ascending: true });
+    if (error) throw new Error(error.message);
+    return (data as LetterRecord[]) || [];
+  }
+
+  async upsertDraft(input: UpsertDraftInput): Promise<LetterRecord> {
+    const existing = await this.getLetterByAuthorDay(input.room_id, input.author_id, input.day_index);
+    if (existing?.status === 'sealed') {
+      throw new Error('Letter is already sealed');
+    }
+    const { data, error } = await this.client
+      .from('letters')
+      .upsert(
+        {
+          ...input,
+          status: 'draft',
+        },
+        { onConflict: 'room_id,author_id,day_index' }
+      )
+      .select()
+      .single();
+    if (error) throw new Error(error.message);
+    return data as LetterRecord;
+  }
+
+  async sealLetter(input: SealLetterInput): Promise<LetterRecord> {
+    const existing = await this.getLetterByAuthorDay(input.room_id, input.author_id, input.day_index);
+    if (existing?.status === 'sealed') {
+      throw new Error('Letter is already sealed');
+    }
+    const { data, error } = await this.client
+      .from('letters')
+      .upsert(
+        {
+          ...input,
+          status: 'sealed',
+        },
+        { onConflict: 'room_id,author_id,day_index' }
+      )
+      .select()
+      .single();
+    if (error) throw new Error(error.message);
+    return data as LetterRecord;
+  }
+
+  async updateLetterPlacement(
+    letterId: string,
+    treeF: number,
+    treeAngle: number
+  ): Promise<LetterRecord> {
+    const { data, error } = await this.client
+      .from('letters')
+      .update({ tree_f: treeF, tree_angle: treeAngle })
+      .eq('id', letterId)
+      .select()
+      .single();
+    if (error) throw new Error(error.message);
+    return data as LetterRecord;
+  }
+
+  async getPickById(id: string): Promise<PickRecord | null> {
+    const { data, error } = await this.client.from('picks').select('*').eq('id', id).maybeSingle();
+    if (error) throw new Error(error.message);
+    return (data as PickRecord) || null;
+  }
+
+  async getPickByReaderDate(readerId: string, pickDate: string): Promise<PickRecord | null> {
+    const { data, error } = await this.client
+      .from('picks')
+      .select('*')
+      .eq('reader_id', readerId)
+      .eq('pick_date', pickDate)
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    return (data as PickRecord) || null;
+  }
+
+  async getPickByReaderLetter(readerId: string, letterId: string): Promise<PickRecord | null> {
+    const { data, error } = await this.client
+      .from('picks')
+      .select('*')
+      .eq('reader_id', readerId)
+      .eq('letter_id', letterId)
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    return (data as PickRecord) || null;
+  }
+
+  async getPickByLetter(letterId: string): Promise<PickRecord | null> {
+    const { data, error } = await this.client
+      .from('picks')
+      .select('*')
+      .eq('letter_id', letterId)
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    return (data as PickRecord) || null;
+  }
+
+  async listPicksByRoom(roomId: string): Promise<PickRecord[]> {
+    const { data, error } = await this.client
+      .from('picks')
+      .select('*')
+      .eq('room_id', roomId)
+      .order('created_at', { ascending: true });
+    if (error) throw new Error(error.message);
+    return (data as PickRecord[]) || [];
+  }
+
+  async listPicksByReader(readerId: string): Promise<PickRecord[]> {
+    const { data, error } = await this.client
+      .from('picks')
+      .select('*')
+      .eq('reader_id', readerId)
+      .order('created_at', { ascending: true });
+    if (error) throw new Error(error.message);
+    return (data as PickRecord[]) || [];
+  }
+
+  async createPick(input: CreatePickInput): Promise<PickRecord> {
+    const { data, error } = await this.client.from('picks').insert(input).select().single();
+    if (error) throw new Error(error.message);
+    return data as PickRecord;
+  }
+
+  async incrementPickAttempts(pickId: string): Promise<PickRecord> {
+    const existing = await this.getPickById(pickId);
+    if (!existing) throw new Error('Pick not found');
+    const { data, error } = await this.client
+      .from('picks')
+      .update({ attempts: existing.attempts + 1 })
+      .eq('id', pickId)
+      .select()
+      .single();
+    if (error) throw new Error(error.message);
+    return data as PickRecord;
+  }
+
+  async markPickSolved(pickId: string, solvedAt: string): Promise<PickRecord> {
+    const { data, error } = await this.client
+      .from('picks')
+      .update({ solved_at: solvedAt })
+      .eq('id', pickId)
+      .select()
+      .single();
+    if (error) throw new Error(error.message);
+    return data as PickRecord;
+  }
+
+  async setPickLieGuess(pickId: string, lieGuess: number): Promise<PickRecord> {
+    const { data, error } = await this.client
+      .from('picks')
+      .update({ lie_guess: lieGuess })
+      .eq('id', pickId)
+      .select()
+      .single();
+    if (error) throw new Error(error.message);
+    return data as PickRecord;
+  }
+
+  async setPickQuizGuess(pickId: string, quizGuess: number): Promise<PickRecord> {
+    const { data, error } = await this.client
+      .from('picks')
+      .update({ quiz_guess: quizGuess })
+      .eq('id', pickId)
+      .select()
+      .single();
+    if (error) throw new Error(error.message);
+    return data as PickRecord;
+  }
+
+  async getReportById(id: string): Promise<ReportRecord | null> {
+    const { data, error } = await this.client.from('reports').select('*').eq('id', id).maybeSingle();
+    if (error) throw new Error(error.message);
+    return data ? normalizeReport(data as Record<string, unknown>) : null;
+  }
+
+  async getReportByLetter(letterId: string): Promise<ReportRecord | null> {
+    const { data, error } = await this.client
+      .from('reports')
+      .select('*')
+      .eq('letter_id', letterId)
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    return data ? normalizeReport(data as Record<string, unknown>) : null;
+  }
+
+  async listReportsByRoom(roomId: string): Promise<ReportRecord[]> {
+    const letters = await this.listLettersByRoom(roomId);
+    if (letters.length === 0) return [];
+    const { data, error } = await this.client
+      .from('reports')
+      .select('*')
+      .in(
+        'letter_id',
+        letters.map((l) => l.id)
+      );
+    if (error) throw new Error(error.message);
+    return (data || []).map((row) => normalizeReport(row as Record<string, unknown>));
+  }
+
+  async createReport(input: CreateReportInput): Promise<ReportRecord> {
+    const { data, error } = await this.client.from('reports').insert(input).select().single();
+    if (error) throw new Error(error.message);
+    return normalizeReport(data as Record<string, unknown>);
+  }
+
+  async setReportThanks(
+    reportId: string,
+    thanksText: string,
+    thanksAt: string
+  ): Promise<ReportRecord> {
+    const { data, error } = await this.client
+      .from('reports')
+      .update({ thanks_text: thanksText, thanks_at: thanksAt })
+      .eq('id', reportId)
+      .select()
+      .single();
+    if (error) throw new Error(error.message);
+    return normalizeReport(data as Record<string, unknown>);
+  }
+}
