@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import type { ActivePickSummary } from '@/lib/types';
 import { PuppyMascot } from './illustrations/PuppyMascot';
 
@@ -36,16 +36,20 @@ export function Phase2GuessModal({
   const [solvedWord, setSolvedWord] = useState<string | null>(null);
   const [letterOut, setLetterOut] = useState(false);
 
+  const onSolvedRef = useRef(onSolved);
+  onSolvedRef.current = onSolved;
+
   // Trigger flap open + rising letter smoothly right after clicking the wax seal
+  // (uses ref for onSolved so 1-second midnight countdown ticks in parent never cancel the timer!)
   useEffect(() => {
     if (stage !== 'opening') return;
     const t1 = window.setTimeout(() => setLetterOut(true), 220);
-    const t2 = window.setTimeout(() => onSolved(pick.letterId), 2300);
+    const t2 = window.setTimeout(() => onSolvedRef.current(pick.letterId), 2300);
     return () => {
       window.clearTimeout(t1);
       window.clearTimeout(t2);
     };
-  }, [stage, onSolved, pick.letterId]);
+  }, [stage, pick.letterId]);
 
   const handleGuess = async (e: React.FormEvent) => {
     e.preventDefault();
