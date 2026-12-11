@@ -295,12 +295,12 @@ export const CrayonCanvas = React.forwardRef<CrayonCanvasHandle, CrayonCanvasPro
       const visited = new Uint8Array(INTERNAL_W * INTERNAL_H);
       const stack = new Int32Array(INTERNAL_W * INTERNAL_H);
       let top = 0;
-      stack[top++] = sy * INTERNAL_W + sx;
+      const startCell = sy * INTERNAL_W + sx;
+      visited[startCell] = 1;
+      stack[top++] = startCell;
 
       while (top > 0) {
         const idx = stack[--top];
-        if (visited[idx]) continue;
-        visited[idx] = 1;
 
         const o = idx * 4;
         const diff = Math.abs(d[o] - sr) + Math.abs(d[o + 1] - sg) + Math.abs(d[o + 2] - sb);
@@ -314,10 +314,22 @@ export const CrayonCanvas = React.forwardRef<CrayonCanvasHandle, CrayonCanvasPro
 
         const x = idx % INTERNAL_W;
         const y = (idx - x) / INTERNAL_W;
-        if (x > 0 && !visited[idx - 1]) stack[top++] = idx - 1;
-        if (x < INTERNAL_W - 1 && !visited[idx + 1]) stack[top++] = idx + 1;
-        if (y > 0 && !visited[idx - INTERNAL_W]) stack[top++] = idx - INTERNAL_W;
-        if (y < INTERNAL_H - 1 && !visited[idx + INTERNAL_W]) stack[top++] = idx + INTERNAL_W;
+        if (x > 0 && !visited[idx - 1]) {
+          visited[idx - 1] = 1;
+          stack[top++] = idx - 1;
+        }
+        if (x < INTERNAL_W - 1 && !visited[idx + 1]) {
+          visited[idx + 1] = 1;
+          stack[top++] = idx + 1;
+        }
+        if (y > 0 && !visited[idx - INTERNAL_W]) {
+          visited[idx - INTERNAL_W] = 1;
+          stack[top++] = idx - INTERNAL_W;
+        }
+        if (y < INTERNAL_H - 1 && !visited[idx + INTERNAL_W]) {
+          visited[idx + INTERNAL_W] = 1;
+          stack[top++] = idx + INTERNAL_W;
+        }
       }
 
       ctx.putImageData(img, 0, 0);
@@ -371,6 +383,8 @@ export const CrayonCanvas = React.forwardRef<CrayonCanvasHandle, CrayonCanvasPro
       if (!ctx) return;
       historyIndexRef.current -= 1;
       ctx.putImageData(historyRef.current[historyIndexRef.current], 0, 0);
+      strokeCountRef.current = historyIndexRef.current;
+      onStrokeChange?.(historyIndexRef.current > 0);
       syncHistoryFlags();
     };
 
@@ -380,6 +394,8 @@ export const CrayonCanvas = React.forwardRef<CrayonCanvasHandle, CrayonCanvasPro
       if (!ctx) return;
       historyIndexRef.current += 1;
       ctx.putImageData(historyRef.current[historyIndexRef.current], 0, 0);
+      strokeCountRef.current = historyIndexRef.current;
+      onStrokeChange?.(historyIndexRef.current > 0);
       syncHistoryFlags();
     };
 
