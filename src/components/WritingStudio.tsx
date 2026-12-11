@@ -1,14 +1,14 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { MIN_LETTER_WORDS } from '@/lib/config';
-import { countWords } from '@/lib/rules';
+import { countWords, validateReadingQuiz } from '@/lib/rules';
 import { compositeStampPng } from '@/lib/stampCompositor';
-import type { ClientPrompt } from '@/lib/types';
+import type { ClientPrompt, LetterQuizInput } from '@/lib/types';
 import { CrayonCanvas, type CrayonCanvasHandle } from './CrayonCanvas';
 import { PromptCard } from './PromptCard';
 import { PuppyMascot } from './illustrations/PuppyMascot';
 import { StockingDrawAnimation } from './illustrations/StockingDrawAnimation';
+import { ReadingCheckBuilder } from './writing/ReadingCheckBuilder';
 
 interface WritingStudioProps {
   roomCode: string;
@@ -34,19 +34,11 @@ interface DayApiPayload {
     checklist: [boolean, boolean, boolean];
     lieIndex: number | null;
     lieFacts: string[];
-    quiz?: {
-      question: string;
-      options: [string, string, string];
-      answerIndex: number;
-    } | null;
+    quiz?: LetterQuizInput | null;
     updatedAt: string;
   } | null;
 }
 
-/**
- * True Desktop 2-Column Writing Desk (Step 1) + 2-Column Crayon Stamp Atelier (Step 2)
- * inspired by Refs 10 & 11 (open crimson envelope with speckled cotton letter sheet & brass clip).
- */
 export function WritingStudio({
   roomCode,
   authorName,
@@ -60,22 +52,25 @@ export function WritingStudio({
   const [data, setData] = useState<DayApiPayload | null>(null);
   const [showDrawAnim, setShowDrawAnim] = useState(false);
 
-  const [step, setStep] = useState<'write' | 'stamp' | 'sealing'>('write');
+  const [step, setStep] = useState<'write' | 'quiz' | 'stamp' | 'sealing'>('write');
 
   const [greeting, setGreeting] = useState('');
   const [objectName, setObjectName] = useState('');
   const [body, setBody] = useState('');
-  const [checklist, setChecklist] = useState<[boolean, boolean, boolean]>([false, false, false]);
   const [lieFacts, setLieFacts] = useState<string[]>(['', '', '', '']);
   const [lieIndex, setLieIndex] = useState<number | null>(null);
+
+  // Reading check (Days 2–14)
   const [quizQuestion, setQuizQuestion] = useState('');
-  const [quizOptions, setQuizOptions] = useState<[string, string, string]>(['', '', '']);
-  const [quizAnswerIndex, setQuizAnswerIndex] = useState<number>(0);
+  const [quizOptions, setQuizOptions] = useState<[string, string, string, string]>(['', '', '', '']);
+  const [quizCorrectIndex, setQuizCorrectIndex] = useState<number>(0);
+  const [quizEvidence, setQuizEvidence] = useState<{ start: number; end: number } | null>(null);
+
   const [saveNote, setSaveNote] = useState<string>('');
-
   const [timerRunning, setTimerRunning] = useState(false);
-  const [secondsLeft, setSecondsLeft] = useState(20 * 60);
+  const [secondsLeft, setSecondsLeft] = useState(10 * 60);
 
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const canvasRef = useRef<CrayonCanvasHandle | null>(null);
   const [hasDrawn, setHasDrawn] = useState(false);
   const [secretWord, setSecretWord] = useState('');
@@ -99,6 +94,7 @@ export function WritingStudio({
       .then((payload) => {
         if (!active) return;
         setData(payload);
+        setSecondsLeft((payload.prompt.timeMinutes || 10) * 60);
 
         const alreadySeen =
           typeof window !== 'undefined' && window.localStorage.getItem(seenAnimKey) === '1';
@@ -110,10 +106,9 @@ export function WritingStudio({
           greeting?: string;
           objectName?: string;
           body?: string;
-          checklist?: [boolean, boolean, boolean];
           lieIndex?: number | null;
           lieFacts?: string[];
-          quiz?: { question: string; options: [string, string, string]; answerIndex: number } | null;
+          quiz?: Partial<LetterQuizInput> | null;
           updatedAt?: number;
         } | null = null;
         try {
@@ -134,16 +129,14 @@ export function WritingStudio({
           : payload.draft?.greeting || baseGreeting;
 
         setGreeting(chosenGreeting);
-        if (payload.prompt.greetingEditable) {
-          const extracted = chosenGreeting.replace(/^Dear\s+/i, '').replace(/,\s*$/, '').replace(/^___$/, '');
+        if (payload.prompt.greetingEditable && baseGreeting.includes('[object]')) {
+          const extracted = chosenGreeting
+            .replace(/^Dear\s+/i, '')
+            .replace(/,\s*$/, '')
+            .replace(/^\[object\]$|^___$/i, '');
           setObjectName(useLocal ? localDraft?.objectName ?? extracted : extracted);
         }
         setBody(useLocal ? localDraft?.body || '' : payload.draft?.body || '');
-        setChecklist(
-          useLocal && localDraft?.checklist
-            ? localDraft.checklist
-            : payload.draft?.checklist || [false, false, false]
-        );
         setLieIndex(useLocal ? localDraft?.lieIndex ?? null : payload.draft?.lieIndex ?? null);
         setLieFacts(
           useLocal && Array.isArray(localDraft?.lieFacts) && localDraft.lieFacts.length === 4
@@ -152,6 +145,7 @@ export function WritingStudio({
               ? payload.draft.lieFacts
               : ['', '', '', '']
         );
+
         const restoredQuiz = useLocal ? localDraft?.quiz : payload.draft?.quiz;
         if (restoredQuiz) {
           setQuizQuestion(restoredQuiz.question || '');
@@ -159,8 +153,24 @@ export function WritingStudio({
             restoredQuiz.options?.[0] || '',
             restoredQuiz.options?.[1] || '',
             restoredQuiz.options?.[2] || '',
+            restoredQuiz.options?.[3] || '',
           ]);
-          setQuizAnswerIndex(restoredQuiz.answerIndex ?? 0);
+          setQuizCorrectIndex(
+            typeof restoredQuiz.correctIndex === 'number' &&
+              restoredQuiz.correctIndex >= 0 &&
+              restoredQuiz.correctIndex <= 3
+              ? restoredQuiz.correctIndex
+              : 0
+          );
+          if (
+            typeof restoredQuiz.evidenceStart === 'number' &&
+            typeof restoredQuiz.evidenceEnd === 'number'
+          ) {
+            setQuizEvidence({
+              start: restoredQuiz.evidenceStart,
+              end: restoredQuiz.evidenceEnd,
+            });
+          }
         }
       })
       .catch((err) => {
@@ -175,32 +185,45 @@ export function WritingStudio({
     };
   }, [dayIndex, seenAnimKey, storageKey]);
 
+  const isObjectGreeting = Boolean(data?.prompt.greeting?.includes('[object]'));
+
   const effectiveGreeting = useMemo(() => {
     if (!data?.prompt.greeting) return '';
-    if (data.prompt.greetingEditable) {
-      return `Dear ${objectName.trim() || '___'},`;
+    if (isObjectGreeting) {
+      return `Dear ${objectName.trim() || '[object]'},`;
     }
     return greeting || data.prompt.greeting;
-  }, [data, greeting, objectName]);
+  }, [data, greeting, isObjectGreeting, objectName]);
+
+  const minWords = data?.prompt.minWords ?? 80;
+  const timeMinutes = data?.prompt.timeMinutes ?? 10;
+  const requiresQuiz = Boolean(data?.prompt.requiresReadingQuiz);
 
   const wordCount = useMemo(
     () => countWords(body, effectiveGreeting),
     [body, effectiveGreeting]
   );
 
-  const currentQuizPayload = useMemo(() => {
-    const q = quizQuestion.trim();
-    if (!q) return null;
+  // If body shrinks past the selected evidence range, drop invalid highlight automatically
+  useEffect(() => {
+    if (quizEvidence && quizEvidence.end > body.length) {
+      setQuizEvidence(null);
+    }
+  }, [body.length, quizEvidence]);
+
+  const currentQuizPayload = useMemo<Partial<LetterQuizInput> | null>(() => {
+    if (!requiresQuiz) return null;
+    const hasAny =
+      quizQuestion.trim().length > 0 || quizOptions.some((o) => o.trim().length > 0);
+    if (!hasAny) return null;
     return {
-      question: q,
-      options: [quizOptions[0].trim(), quizOptions[1].trim(), quizOptions[2].trim()] as [
-        string,
-        string,
-        string,
-      ],
-      answerIndex: quizAnswerIndex,
+      question: quizQuestion,
+      options: quizOptions,
+      correctIndex: quizCorrectIndex,
+      evidenceStart: quizEvidence?.start ?? null,
+      evidenceEnd: quizEvidence?.end ?? null,
     };
-  }, [quizQuestion, quizOptions, quizAnswerIndex]);
+  }, [requiresQuiz, quizQuestion, quizOptions, quizCorrectIndex, quizEvidence]);
 
   useEffect(() => {
     if (!data || data.status === 'sealed' || !data.writingAllowed) return;
@@ -211,7 +234,6 @@ export function WritingStudio({
           greeting: effectiveGreeting,
           objectName,
           body,
-          checklist,
           lieIndex,
           lieFacts,
           quiz: currentQuizPayload,
@@ -221,20 +243,20 @@ export function WritingStudio({
     } catch {
       // ignore
     }
-  }, [data, storageKey, effectiveGreeting, objectName, body, checklist, lieIndex, lieFacts, currentQuizPayload]);
+  }, [data, storageKey, effectiveGreeting, objectName, body, lieIndex, lieFacts, currentQuizPayload]);
 
   const draftSnapshotRef = useRef({
     greeting: '',
     body: '',
-    checklist: [false, false, false] as [boolean, boolean, boolean],
+    checklist: [true, true, true] as [boolean, boolean, boolean],
     lieIndex: null as number | null,
     lieFacts: ['', '', '', ''],
-    quiz: null as { question: string; options: [string, string, string]; answerIndex: number } | null,
+    quiz: null as Partial<LetterQuizInput> | null,
   });
   draftSnapshotRef.current = {
     greeting: effectiveGreeting,
     body,
-    checklist,
+    checklist: [true, true, true],
     lieIndex,
     lieFacts,
     quiz: currentQuizPayload,
@@ -277,13 +299,43 @@ export function WritingStudio({
     setShowDrawAnim(false);
   }, [seenAnimKey]);
 
+  // Insert useful-language chip directly at the textarea cursor
+  const handleInsertPhrase = useCallback((phrase: string) => {
+    const clean = phrase.replace(/…/g, ' ').replace(/\s+/g, ' ').trim();
+    const el = textareaRef.current;
+    if (!el) {
+      setBody((prev) => (prev ? `${prev.trimEnd()} ${clean} ` : `${clean} `));
+      return;
+    }
+    const start = el.selectionStart ?? body.length;
+    const end = el.selectionEnd ?? body.length;
+    setBody((prev) => {
+      const before = prev.slice(0, start);
+      const after = prev.slice(end);
+      const needsLeadingSpace = before.length > 0 && !/\s$/.test(before);
+      const insert = `${needsLeadingSpace ? ' ' : ''}${clean} `;
+      const next = `${before}${insert}${after}`;
+      window.requestAnimationFrame(() => {
+        el.focus();
+        const cursor = before.length + insert.length;
+        el.setSelectionRange(cursor, cursor);
+      });
+      return next;
+    });
+  }, [body.length]);
+
   const day1LieReady = dayIndex !== 1 || (lieIndex !== null && lieIndex >= 0 && lieIndex <= 3);
-  const wordsRemaining = Math.max(0, MIN_LETTER_WORDS - wordCount);
-  const readyForStamp = wordCount >= MIN_LETTER_WORDS && day1LieReady;
+  const wordsRemaining = Math.max(0, minWords - wordCount);
+  const readyForNextFromWrite = wordCount >= minWords && day1LieReady;
+
+  const quizValidation = useMemo(
+    () => (requiresQuiz ? validateReadingQuiz(currentQuizPayload, body.trim().length) : { ok: true as const }),
+    [requiresQuiz, currentQuizPayload, body]
+  );
 
   const puppySignText =
     wordsRemaining > 0
-      ? `${wordsRemaining} more words`
+      ? `${wordsRemaining} words to go`
       : !day1LieReady
         ? 'Mark the lie'
         : 'Ready!';
@@ -315,7 +367,7 @@ export function WritingStudio({
           stampDataUrl,
           lieIndex: dayIndex === 1 ? lieIndex : null,
           lieFacts: dayIndex === 1 ? lieFacts : null,
-          quiz: currentQuizPayload,
+          quiz: requiresQuiz ? currentQuizPayload : null,
         }),
       });
       const json = await res.json();
@@ -441,6 +493,16 @@ export function WritingStudio({
   const timerMins = Math.floor(secondsLeft / 60);
   const timerSecs = secondsLeft % 60;
 
+  const handleTopBack = () => {
+    if (step === 'stamp') {
+      setStep(requiresQuiz ? 'quiz' : 'write');
+    } else if (step === 'quiz') {
+      setStep('write');
+    } else {
+      onBack();
+    }
+  };
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
       {/* Top toolbar row */}
@@ -448,20 +510,28 @@ export function WritingStudio({
         <button
           type="button"
           className="btn-paper"
-          onClick={() => (step === 'stamp' ? setStep('write') : onBack())}
-          aria-label={step === 'stamp' ? 'Back to writing desk' : 'Back to Advent house'}
+          onClick={handleTopBack}
+          aria-label="Go back a step"
         >
-          ← {step === 'stamp' ? 'Back to Letter' : 'Back to Advent House'}
+          ← {step === 'stamp' ? (requiresQuiz ? 'Back to Reading Check' : 'Back to Letter') : step === 'quiz' ? 'Back to Letter' : 'Back to Advent House'}
         </button>
 
         {/* Step breadcrumb */}
-        <div className="font-mono" style={{ fontSize: '0.8rem', color: '#F6F1E4', letterSpacing: 1.2 }}>
+        <div className="font-mono" style={{ fontSize: '0.78rem', color: '#F6F1E4', letterSpacing: 1.1 }}>
           <span style={{ color: step === 'write' ? '#E8CA82' : 'rgba(246,241,228,0.6)' }}>
-            01 · WRITE LETTER
+            01 · WRITE
           </span>
-          <span style={{ margin: '0 10px', opacity: 0.45 }}>—</span>
+          {requiresQuiz && (
+            <>
+              <span style={{ margin: '0 8px', opacity: 0.45 }}>—</span>
+              <span style={{ color: step === 'quiz' ? '#E8CA82' : 'rgba(246,241,228,0.6)' }}>
+                02 · READING CHECK
+              </span>
+            </>
+          )}
+          <span style={{ margin: '0 8px', opacity: 0.45 }}>—</span>
           <span style={{ color: step === 'stamp' ? '#E8CA82' : 'rgba(246,241,228,0.6)' }}>
-            02 · CRAYON STAMP &amp; SEAL
+            {requiresQuiz ? '03' : '02'} · STAMP &amp; SEAL
           </span>
         </div>
 
@@ -471,95 +541,47 @@ export function WritingStudio({
             className={secondsLeft === 0 ? 'btn-gold' : 'btn-paper'}
             onClick={() => {
               if (secondsLeft === 0) {
-                setSecondsLeft(20 * 60);
+                setSecondsLeft(timeMinutes * 60);
                 setTimerRunning(false);
               } else {
                 setTimerRunning((r) => !r);
               }
             }}
-            aria-label="Toggle optional 20-minute writing timer"
+            aria-label={`Toggle optional ${timeMinutes}-minute writing timer`}
           >
             <span className="font-mono">
               {String(timerMins).padStart(2, '0')}:{String(timerSecs).padStart(2, '0')}
             </span>
-            <span>{secondsLeft === 0 ? '· Time’s up' : timerRunning ? 'Pause' : 'Start 20m Timer'}</span>
+            <span>{secondsLeft === 0 ? '· Time’s up' : timerRunning ? 'Pause' : `Start ${timeMinutes}m Timer`}</span>
           </button>
         )}
       </div>
 
       {secondsLeft === 0 && step === 'write' && (
         <div className="cotton-paper" style={{ padding: '12px 18px', textAlign: 'center', background: '#F6E8C3' }}>
-          Twenty minutes have passed — take all the quiet time you need, your desk stays open.
+          {timeMinutes} minutes have passed — take all the quiet time you need, your desk stays open.
         </div>
       )}
 
       {step === 'write' ? (
-        /* Desktop 2-Column Writing Desk (Clean unboxed 2-sheet spread, no stacked cards!) */
         <div className="spread-desk">
-          {/* Left Column: ONE unified cotton-paper briefing sheet */}
-          <div className="cotton-paper" style={{ padding: '22px 24px', display: 'flex', flexDirection: 'column', gap: 18 }}>
+          {/* Left Column: Exam-paper prompt + collapsible Exam tips + Day 1 lie picker */}
+          <div className="cotton-paper" style={{ padding: '22px 24px', display: 'flex', flexDirection: 'column', gap: 16 }}>
             <span className="paperclip-pin" aria-hidden="true" />
 
-            {/* Prompt content inline on cream paper (dark ink!) */}
-            <PromptCard prompt={data.prompt} compact onDarkBg={false} />
-
-            {/* Optional 1-Question Fun Reading Check for your penfriend! */}
-            <section
-              aria-label="Quick reading quiz"
-              style={{ borderTop: '1px dashed rgba(139,123,109,0.35)', paddingTop: 14 }}
-            >
-              <div style={{ fontSize: '0.88rem', color: '#2E6A4E', fontWeight: 800, marginBottom: 6 }}>
-                Reading Check Quiz (optional)
-              </div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
-                <input
-                  type="text"
-                  maxLength={200}
-                  value={quizQuestion}
-                  onChange={(e) => setQuizQuestion(e.target.value)}
-                  placeholder="Ask 1 fun question about your letter…"
-                  className="stationery-input"
-                  style={{ fontSize: '0.92rem', minHeight: 38 }}
-                />
-                {quizQuestion.trim() && (
-                  <>
-                    {[0, 1, 2].map((idx) => (
-                      <div key={idx} style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                        <button
-                          type="button"
-                          onClick={() => setQuizAnswerIndex(idx)}
-                          aria-label={`Mark option ${['A', 'B', 'C'][idx]} as correct`}
-                          aria-pressed={quizAnswerIndex === idx}
-                          className={quizAnswerIndex === idx ? 'btn-pine' : 'btn-paper'}
-                          style={{ padding: '4px 10px', fontSize: '0.82rem', minWidth: 52, minHeight: 36 }}
-                        >
-                          {['A', 'B', 'C'][idx]} {quizAnswerIndex === idx ? '✓' : ''}
-                        </button>
-                        <input
-                          type="text"
-                          maxLength={120}
-                          value={quizOptions[idx]}
-                          onChange={(e) => {
-                            const next: [string, string, string] = [...quizOptions] as [string, string, string];
-                            next[idx] = e.target.value;
-                            setQuizOptions(next);
-                          }}
-                          placeholder={`Choice ${['A', 'B', 'C'][idx]}`}
-                          className="stationery-input"
-                          style={{ fontSize: '0.9rem', minHeight: 36 }}
-                        />
-                      </div>
-                    ))}
-                  </>
-                )}
-              </div>
-            </section>
+            <PromptCard
+              prompt={data.prompt}
+              compact
+              onDarkBg={false}
+              showTips
+              onInsertPhrase={handleInsertPhrase}
+            />
 
             {/* Day 1 Three Truths & One Lie */}
             {dayIndex === 1 && (
               <section
                 aria-label="Day 1 three truths and one lie"
-                style={{ borderTop: '1px dashed rgba(139,123,109,0.4)', paddingTop: 16 }}
+                style={{ borderTop: '1px dashed rgba(139,123,109,0.4)', paddingTop: 14 }}
               >
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
                   <span className="font-mono" style={{ fontSize: '0.74rem', color: '#8E1F24', letterSpacing: 1.4 }}>
@@ -618,7 +640,7 @@ export function WritingStudio({
               }}
             >
               <PuppyMascot
-                pose={readyForStamp ? 'celebrate' : 'sign'}
+                pose={readyForNextFromWrite ? 'celebrate' : 'sign'}
                 hat="beanie"
                 withBird={false}
                 signText={puppySignText}
@@ -626,7 +648,7 @@ export function WritingStudio({
               />
               <div style={{ flex: 1, fontSize: '0.9rem', lineHeight: 1.55 }}>
                 <div style={{ color: wordsRemaining === 0 ? '#2E6A4E' : '#C8443C', fontWeight: 700 }}>
-                  {wordsRemaining === 0 ? '✓' : '○'} {wordCount} / {MIN_LETTER_WORDS} words
+                  {wordsRemaining === 0 ? '✓' : '○'} {wordCount} / {minWords} words
                 </div>
                 {dayIndex === 1 && (
                   <div style={{ color: day1LieReady ? '#2E6A4E' : '#C8443C', fontWeight: day1LieReady ? 500 : 700 }}>
@@ -637,10 +659,9 @@ export function WritingStudio({
             </div>
           </div>
 
-          {/* Right Column (Wide): Open Deep-Crimson Envelope Letter Pad (Ref 11!) */}
+          {/* Right Column (Wide): Letter Pad */}
           <section className="velvet-envelope" aria-label="Letter writing desk" style={{ padding: '24px 24px 28px' }}>
             <div className="cotton-paper" style={{ padding: '26px 30px 28px', borderRadius: 10 }}>
-              {/* Torn "From: <name>" clipped slip top-right (Ref 11) */}
               <div
                 className="font-mono"
                 style={{
@@ -665,20 +686,20 @@ export function WritingStudio({
                   style={{
                     fontSize: '0.9rem',
                     fontWeight: 700,
-                    color: wordCount >= MIN_LETTER_WORDS ? '#1C4B3F' : '#8E1F24',
-                    background: wordCount >= MIN_LETTER_WORDS ? '#E7F0EA' : '#FBECEB',
+                    color: wordCount >= minWords ? '#1C4B3F' : '#8E1F24',
+                    background: wordCount >= minWords ? '#E7F0EA' : '#FBECEB',
                     padding: '4px 12px',
                     borderRadius: 999,
                   }}
                 >
-                  {wordCount} / {MIN_LETTER_WORDS} words
+                  {wordCount} / {minWords} words
                 </span>
                 <span className="font-mono" style={{ fontSize: '0.76rem', color: '#8B7B6D' }}>
                   {saveNote || 'Auto-saves every 10s'}
                 </span>
               </div>
 
-              {/* Pre-filled typewriter greeting line (Ref 11) */}
+              {/* Pre-filled greeting line */}
               {data.prompt.greeting && (
                 <div
                   className="font-mono"
@@ -693,7 +714,7 @@ export function WritingStudio({
                     gap: 8,
                   }}
                 >
-                  {data.prompt.greetingEditable ? (
+                  {isObjectGreeting ? (
                     <>
                       <span>Dear</span>
                       <input
@@ -707,6 +728,15 @@ export function WritingStudio({
                       />
                       <span>,</span>
                     </>
+                  ) : data.prompt.greetingEditable ? (
+                    <input
+                      type="text"
+                      value={greeting}
+                      onChange={(e) => setGreeting(e.target.value)}
+                      aria-label="Greeting line"
+                      className="stationery-input font-mono"
+                      style={{ maxWidth: 320, color: '#8E1F24' }}
+                    />
                   ) : (
                     <span>{effectiveGreeting}</span>
                   )}
@@ -714,12 +744,13 @@ export function WritingStudio({
               )}
 
               <textarea
+                ref={textareaRef}
                 value={body}
                 onChange={(e) => setBody(e.target.value)}
                 disabled={!data.writingAllowed}
-                placeholder="Write your letter in English here… (at least 150 words)"
+                placeholder={`Write your response in English here… (at least ${minWords} words)`}
                 aria-label="Letter body in English"
-                rows={14}
+                rows={13}
                 className="letter-lines"
                 style={{
                   width: '100%',
@@ -730,11 +761,11 @@ export function WritingStudio({
                   lineHeight: '36px',
                   color: '#382E28',
                   resize: 'vertical',
-                  minHeight: 468,
+                  minHeight: 432,
                 }}
               />
 
-              {/* Bottom action bar inside writing pad so it is immediately reachable */}
+              {/* Bottom action bar */}
               <div
                 style={{
                   marginTop: 16,
@@ -747,28 +778,44 @@ export function WritingStudio({
                   gap: 12,
                 }}
               >
-                <span style={{ fontSize: '0.92rem', fontWeight: 700, color: readyForStamp ? '#2E6A4E' : '#C8443C' }}>
-                  {readyForStamp
-                    ? '✓ Ready! Draw your stamp next.'
+                <span style={{ fontSize: '0.92rem', fontWeight: 700, color: readyForNextFromWrite ? '#2E6A4E' : '#C8443C' }}>
+                  {readyForNextFromWrite
+                    ? requiresQuiz
+                      ? '✓ Ready! Create 1 reading check question next.'
+                      : '✓ Ready! Draw your stamp next.'
                     : wordsRemaining > 0
-                      ? `${wordsRemaining} more words needed`
+                      ? `${wordsRemaining} words to go`
                       : 'Mark 1 lie on the left'}
                 </span>
                 <button
                   type="button"
                   className="btn-crimson"
-                  disabled={!readyForStamp || !data.writingAllowed}
-                  onClick={() => setStep('stamp')}
-                  aria-label="Proceed to draw crayon stamp"
+                  disabled={!readyForNextFromWrite || !data.writingAllowed}
+                  onClick={() => setStep(requiresQuiz ? 'quiz' : 'stamp')}
+                  aria-label={requiresQuiz ? 'Proceed to reading check' : 'Proceed to draw crayon stamp'}
                 >
-                  Next: Draw Crayon Stamp →
+                  {requiresQuiz ? 'Next: Reading Check →' : 'Next: Draw Crayon Stamp →'}
                 </button>
               </div>
             </div>
           </section>
         </div>
+      ) : step === 'quiz' ? (
+        <ReadingCheckBuilder
+          letterBody={body.trim()}
+          question={quizQuestion}
+          setQuestion={setQuizQuestion}
+          options={quizOptions}
+          setOptions={setQuizOptions}
+          correctIndex={quizCorrectIndex}
+          setCorrectIndex={setQuizCorrectIndex}
+          evidenceRange={quizEvidence}
+          setEvidenceRange={setQuizEvidence}
+          onBack={() => setStep('write')}
+          onNext={() => setStep('stamp')}
+        />
       ) : (
-        /* Step 2: Desktop 2-Column Crayon Stamp Atelier matching Day N's exact window shape */
+        /* Step 3 (or Step 2 on Day 1): Crayon Stamp Atelier */
         <CrayonCanvas
           ref={canvasRef}
           dayIndex={dayIndex}
@@ -803,10 +850,10 @@ export function WritingStudio({
               <button
                 type="button"
                 className="btn-crimson"
-                disabled={sending || !hasDrawn || !secretWord.trim()}
+                disabled={sending || !hasDrawn || !secretWord.trim() || !quizValidation.ok}
                 onClick={handleStampAndSend}
+                style={{ width: '100%', padding: '12px 18px', fontSize: '1.08rem' }}
                 aria-label="Stamp and send letter"
-                style={{ width: '100%', padding: '12px 20px', fontSize: '1.08rem' }}
               >
                 {sending ? 'Sealing…' : 'Stamp & Send ✦'}
               </button>
