@@ -38,9 +38,7 @@ export function NightPostApp({ initialRoomCode = '' }: { initialRoomCode?: strin
   const [writingDay, setWritingDay] = useState<number | null>(null);
   const [readingLetterId, setReadingLetterId] = useState<string | null>(null);
   const [showGuessView, setShowGuessView] = useState(false);
-  const [confirmPickDay, setConfirmPickDay] = useState<DaySummary | null>(null);
   const [pickError, setPickError] = useState<string | null>(null);
-  const [picking, setPicking] = useState(false);
 
   const [snowBurst, setSnowBurst] = useState(false);
   const [copiedInvite, setCopiedInvite] = useState(false);
@@ -176,30 +174,6 @@ export function NightPostApp({ initialRoomCode = '' }: { initialRoomCode?: strin
     }
   };
 
-  const confirmTodaysPick = async () => {
-    if (!confirmPickDay || !confirmPickDay.partnerLetterId) return;
-    setPicking(true);
-    setPickError(null);
-    try {
-      const res = await fetch('/api/picks', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ letterId: confirmPickDay.partnerLetterId }),
-      });
-      const json = await res.json();
-      if (!res.ok) {
-        setPickError(json.error || 'Could not pick this letter.');
-        setConfirmPickDay(null);
-        return;
-      }
-      setConfirmPickDay(null);
-      await refreshState();
-      setShowGuessView(true);
-    } finally {
-      setPicking(false);
-    }
-  };
-
   const triggerSnowBurstAndOpenLetter = async (letterId: string) => {
     setSnowBurst(true);
     window.setTimeout(() => setSnowBurst(false), 2100);
@@ -274,7 +248,7 @@ export function NightPostApp({ initialRoomCode = '' }: { initialRoomCode?: strin
       <main
         className="web-shell"
         onClick={() => {
-          if (isOnHomeHouse && !confirmPickDay) {
+          if (isOnHomeHouse) {
             setInTreeSpace(true);
           }
         }}
@@ -476,8 +450,8 @@ export function NightPostApp({ initialRoomCode = '' }: { initialRoomCode?: strin
                           }
                         >
                           {state.phase2.activePick.solved
-                            ? `Finish Report #${state.phase2.activePick.dayIndex} →`
-                            : `Guess Secret Word #${state.phase2.activePick.dayIndex} →`}
+                            ? `Finish Note #${state.phase2.activePick.dayIndex} →`
+                            : `Open Envelope #${state.phase2.activePick.dayIndex} →`}
                         </button>
                       )}
 
@@ -488,7 +462,7 @@ export function NightPostApp({ initialRoomCode = '' }: { initialRoomCode?: strin
                         className="btn-gold"
                         onClick={() => setReadingLetterId(b.letterId)}
                       >
-                        New report on Day {b.dayIndex} · Band {b.overall.toFixed(1)} ✉
+                        New note on Day {b.dayIndex} · Score {b.overall.toFixed(1)} ✉
                       </button>
                     ))}
 
@@ -554,55 +528,6 @@ export function NightPostApp({ initialRoomCode = '' }: { initialRoomCode?: strin
                 >
                   ✦ step inside to summon the crayon tree ({state.totalSealedCount} / 28 stamps) ✦
                 </button>
-              </div>
-            )}
-
-            {confirmPickDay && (
-              <div
-                role="dialog"
-                aria-modal="true"
-                aria-label={`Confirm opening letter ${confirmPickDay.dayIndex}`}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setConfirmPickDay(null);
-                }}
-                style={{
-                  position: 'fixed',
-                  inset: 0,
-                  zIndex: 120,
-                  background: 'rgba(42, 34, 28, 0.58)',
-                  backdropFilter: 'blur(4px)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  padding: 20,
-                }}
-              >
-                <div
-                  className="cotton-paper"
-                  onClick={(e) => e.stopPropagation()}
-                  style={{ width: '100%', maxWidth: 370, padding: '24px 24px', textAlign: 'center' }}
-                >
-                  <h2 style={{ margin: '0 0 8px', fontSize: '1.7rem', color: '#C8443C' }}>
-                    Open letter #{confirmPickDay.dayIndex} today?
-                  </h2>
-                  <p style={{ margin: '0 0 18px', fontSize: '1.02rem', color: '#6A5B50' }}>
-                    Once confirmed, this is your one letter for today and cannot be swapped.
-                  </p>
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-                    <button type="button" className="btn-paper" onClick={() => setConfirmPickDay(null)}>
-                      Wait
-                    </button>
-                    <button
-                      type="button"
-                      className="btn-crimson"
-                      disabled={picking}
-                      onClick={confirmTodaysPick}
-                    >
-                      {picking ? 'Choosing…' : 'Yes, open!'}
-                    </button>
-                  </div>
-                </div>
               </div>
             )}
           </>

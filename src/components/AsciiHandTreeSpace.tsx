@@ -350,6 +350,12 @@ export function AsciiHandTreeSpace({
       const px = clientX - rect.left;
       const py = clientY - rect.top;
 
+      // Tap anywhere on the room while summoning (without camera) advances the tree stage!
+      if (!placingIdRef.current && stage < 3 && !camReady) {
+        unlockNextStage();
+        return;
+      }
+
       if (placingIdRef.current) {
         const hit = projectScreenPointToTreeCone(px, py, metrics, latestRealT * 0.24);
         if (!hit) return;
@@ -830,6 +836,22 @@ export function AsciiHandTreeSpace({
               } else {
                 ctx!.fillRect(-it.w * 0.5, -it.h * 0.5, it.w, it.h);
               }
+            }
+
+            // Crisp pine-green checkmark badge on already-opened stamps
+            if (it.orn.isSolved && (it.cosP ?? 1) >= -0.1) {
+              ctx!.shadowBlur = 0;
+              ctx!.fillStyle = '#2E6A4E';
+              ctx!.beginPath();
+              ctx!.arc(it.w * 0.42, -it.h * 0.42, 9.5, 0, TAU);
+              ctx!.fill();
+              ctx!.strokeStyle = '#FDFBF4';
+              ctx!.lineWidth = 2;
+              ctx!.beginPath();
+              ctx!.moveTo(it.w * 0.42 - 4, -it.h * 0.42);
+              ctx!.lineTo(it.w * 0.42 - 1, -it.h * 0.42 + 3.2);
+              ctx!.lineTo(it.w * 0.42 + 4.5, -it.h * 0.42 - 3);
+              ctx!.stroke();
             }
 
             if ((it.cosP ?? 1) >= -0.15) {
