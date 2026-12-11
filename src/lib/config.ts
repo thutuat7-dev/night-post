@@ -17,7 +17,7 @@ export const SHORT_TIMER_MINUTES = 10;
 export const LONG_TIMER_MINUTES = 15;
 export const MIN_LETTER_WORDS = SHORT_MIN_WORDS; // default floor
 
-export const MIN_REPORT_COMMENT_WORDS = 20;
+export const MIN_REPORT_COMMENT_WORDS = 5;
 export const MAX_CORRECTIONS = 5;
 export const MAX_THANKS_CHARS = 200;
 export const MAX_SECRET_WORD_CHARS = 30;

@@ -21,7 +21,7 @@ export async function POST(
   const { room, me, now } = auth.ctx;
 
   if (!isUnlockPhase(now, room.unlock_at)) {
-    return NextResponse.json({ error: 'Reports open on Dec 25.' }, { status: 403 });
+    return NextResponse.json({ error: 'Replies open once letters unlock.' }, { status: 403 });
   }
 
   const { letterId } = await context.params;
@@ -35,12 +35,12 @@ export async function POST(
   const pick = await store.getPickByReaderLetter(me.id, letter.id);
   if (!pick || !pick.solved_at) {
     return NextResponse.json(
-      { error: 'You must open this letter before writing an Examiner’s Report.' },
+      { error: 'Open this letter first before sending a reply.' },
       { status: 403 }
     );
   }
 
-  // Days 2–14 with a reading check: must answer reading check before submitting report
+  // Days 2–14 with a reading check: must answer reading check before submitting reply
   if (
     letter.day_index >= 2 &&
     letter.quiz_question &&
@@ -55,7 +55,7 @@ export async function POST(
   const existingReport = await store.getReportByLetter(letter.id);
   if (existingReport) {
     return NextResponse.json(
-      { error: 'An Examiner’s Report has already been sent for this letter.' },
+      { error: 'A reply has already been sent for this letter.' },
       { status: 409 }
     );
   }
@@ -78,43 +78,41 @@ export async function POST(
     sticker?: string | null;
   };
 
-  if (
-    !isValidBand(body.ta) ||
-    !isValidBand(body.cc) ||
-    !isValidBand(body.lr) ||
-    !isValidBand(body.gra)
-  ) {
-    return NextResponse.json(
-      { error: 'All four IELTS bands must be between 1.0 and 9.0 in 0.5 steps.' },
-      { status: 400 }
-    );
-  }
-
-  const favStart = Number(body.favouriteStart);
-  const favEnd = Number(body.favouriteEnd);
-  if (
-    !Number.isInteger(favStart) ||
-    !Number.isInteger(favEnd) ||
-    favStart < 0 ||
-    favEnd <= favStart ||
-    favEnd > letter.body.length
-  ) {
-    return NextResponse.json(
-      { error: 'Please highlight your favourite line in the letter.' },
-      { status: 400 }
-    );
-  }
-
+  // Written reply is the only required field
   const comment = typeof body.comment === 'string' ? body.comment.trim() : '';
   const commentWordCount = countWords(comment);
   if (commentWordCount < MIN_REPORT_COMMENT_WORDS) {
     return NextResponse.json(
       {
-        error: `Your comment needs at least ${MIN_REPORT_COMMENT_WORDS} words (currently ${commentWordCount}).`,
+        error: `Please write at least ${MIN_REPORT_COMMENT_WORDS} words in your reply (currently ${commentWordCount}).`,
         commentWordCount,
       },
       { status: 400 }
     );
+  }
+
+  // Bands are optional (default to 8.0 in storage for backward DB schema compatibility)
+  const ta = body.ta !== undefined ? body.ta : 8.0;
+  const cc = body.cc !== undefined ? body.cc : 8.0;
+  const lr = body.lr !== undefined ? body.lr : 8.0;
+  const gra = body.gra !== undefined ? body.gra : 8.0;
+  if (!isValidBand(ta) || !isValidBand(cc) || !isValidBand(lr) || !isValidBand(gra)) {
+    return NextResponse.json(
+      { error: 'Optional band scores must be between 1.0 and 9.0 in 0.5 steps.' },
+      { status: 400 }
+    );
+  }
+
+  // Favourite highlight range is optional (defaults to 0, 0)
+  let favStart = 0;
+  let favEnd = 0;
+  if (body.favouriteStart !== undefined && body.favouriteEnd !== undefined) {
+    const s = Number(body.favouriteStart);
+    const e = Number(body.favouriteEnd);
+    if (Number.isInteger(s) && Number.isInteger(e) && s >= 0 && e > s && e <= letter.body.length) {
+      favStart = s;
+      favEnd = e;
+    }
   }
 
   const rawCorrections = Array.isArray(body.corrections) ? body.corrections : [];
@@ -158,15 +156,15 @@ export async function POST(
     sticker = body.sticker as ReactionStickerId;
   }
 
-  const overall = calculateOverallBand(body.ta, body.cc, body.lr, body.gra);
+  const overall = calculateOverallBand(ta, cc, lr, gra);
 
   const report = await store.createReport({
     letter_id: letter.id,
     reader_id: me.id,
-    ta: body.ta,
-    cc: body.cc,
-    lr: body.lr,
-    gra: body.gra,
+    ta,
+    cc,
+    lr,
+    gra,
     overall,
     favourite_start: favStart,
     favourite_end: favEnd,

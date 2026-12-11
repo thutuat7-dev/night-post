@@ -112,7 +112,7 @@ export async function GET(req: Request) {
         if (solved && pick?.solved_at) {
           openedDateLabel = formatShortDate(new Date(pick.solved_at));
           statusLabel = report
-            ? `Opened on ${openedDateLabel} · Band ${report.overall.toFixed(1)}`
+            ? `Opened on ${openedDateLabel} · Replied`
             : `Opened on ${openedDateLabel}`;
         } else {
           statusLabel = 'Waiting to be opened';

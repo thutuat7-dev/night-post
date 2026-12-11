@@ -561,47 +561,32 @@ describe('Night Post server locking & API rules', () => {
     expect(blockedPick.status).toBe(403);
     expect((await blockedPick.json()).error).toContain('Finish your report on letter #1 first');
 
-    // Short comment (< 20 words) rejected
+    // Too-short reply (< 5 words) rejected
     const badReport = await submitReport(
       new Request(`http://localhost/api/letters/${linhDay1LetterId}/report`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', cookie: meiCookie },
         body: JSON.stringify({
-          ta: 7.0,
-          cc: 7.0,
-          lr: 6.5,
-          gra: 6.5,
-          favouriteStart: 0,
-          favouriteEnd: 15,
-          comment: makeWords(19),
+          comment: 'Too short.',
         }),
       }),
       { params: Promise.resolve({ letterId: linhDay1LetterId }) }
     );
     expect(badReport.status).toBe(400);
 
-    // Valid report succeeds (>= 20 words) and rounds 6.75 -> 7.0
+    // Simple text-only reply succeeds without needing bands or favourite highlights!
     const goodReport = await submitReport(
       new Request(`http://localhost/api/letters/${linhDay1LetterId}/report`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', cookie: meiCookie },
         body: JSON.stringify({
-          ta: 7.0,
-          cc: 7.0,
-          lr: 6.5,
-          gra: 6.5,
-          favouriteStart: 0,
-          favouriteEnd: 24,
-          corrections: [{ start: 0, end: 7, suggestion: 'snowy', note: 'cosy adjective' }],
-          comment: makeWords(22),
-          sticker: 'hot_cocoa',
+          comment: 'Loved reading your Day 1 introduction, it made me smile so much!',
         }),
       }),
       { params: Promise.resolve({ letterId: linhDay1LetterId }) }
     );
     expect(goodReport.status).toBe(201);
     const reportJson = await goodReport.json();
-    expect(reportJson.report.overall).toBe(7.0);
     reportDay1Id = reportJson.report.id;
 
     // Linh sends one-time Thank You reply
