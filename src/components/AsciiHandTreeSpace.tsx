@@ -89,6 +89,7 @@ export function AsciiHandTreeSpace({
   onPluckOrnamentRef.current = onPluckOrnament;
 
   const [camActive, setCamActive] = useState(false);
+  const [camLoading, setCamLoading] = useState(false);
   const [camError, setCamError] = useState<string | null>(null);
   const [stageState, setStageState] = useState(placingLetterId ? 3 : 0);
   const [holdPct, setHoldPct] = useState(0);
@@ -113,6 +114,7 @@ export function AsciiHandTreeSpace({
 
   const engineRef = useRef<{
     startCamera: () => Promise<void>;
+    stopCamera: () => void;
     advanceManual: () => void;
     resetTree: () => void;
     handleCanvasClick: (clientX: number, clientY: number) => void;
@@ -436,57 +438,143 @@ export function AsciiHandTreeSpace({
       });
     }
 
+    let camStarting = false;
+    let mpReady = false;
+    let consecutiveSendErrors = 0;
+
+    function stopCamera() {
+      camReady = false;
+      mpReady = false;
+      camStarting = false;
+      latestLandmarks = [];
+      currentGesture = 'none';
+      currentGestureBadge = 'Show hand';
+      if (mediaStream) {
+        mediaStream.getTracks().forEach((t) => t.stop());
+        mediaStream = null;
+      }
+      if (videoEl) {
+        videoEl.srcObject = null;
+      }
+      try {
+        handsDetector?.close?.();
+      } catch {
+        // ignore
+      }
+      handsDetector = null;
+      if (!destroyed) {
+        setCamActive(false);
+        setCamLoading(false);
+      }
+    }
+
     async function pumpCamera() {
       if (destroyed || !camReady || !handsDetector) return;
       if (videoEl!.readyState >= 2 && videoEl!.videoWidth > 0 && !isProcessingHand) {
         isProcessingHand = true;
         try {
           await handsDetector.send({ image: videoEl! });
-        } catch {
-          // ignore
+          if (!mpReady) {
+            mpReady = true;
+            if (currentGesture === 'none') currentGestureBadge = 'Show hand';
+          }
+          consecutiveSendErrors = 0;
+        } catch (err) {
+          consecutiveSendErrors += 1;
+          if (consecutiveSendErrors >= 10 && !destroyed) {
+            setCamError(
+              err instanceof Error
+                ? `Hand tracking error: ${err.message}`
+                : 'Hand tracking failed to initialize. Try reloading the page.'
+            );
+            isProcessingHand = false;
+            return;
+          }
         }
         isProcessingHand = false;
       }
-      if (!destroyed) requestAnimationFrame(pumpCamera);
+      if (!destroyed && camReady) requestAnimationFrame(pumpCamera);
     }
 
     async function startCamera() {
+      if (camReady || camStarting) return;
+      camStarting = true;
       setCamError(null);
+      setCamLoading(true);
       try {
         if (!navigator.mediaDevices?.getUserMedia) {
-          throw new Error('Camera unavailable (use Space or tap to summon).');
+          throw new Error('Camera unavailable on this browser (use tap or Space to summon).');
         }
-        await loadMediaPipeScript();
+
+        // Request camera FIRST inside the click gesture so Safari/Chrome never drop user activation!
         mediaStream = await navigator.mediaDevices.getUserMedia({
           video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
           audio: false,
         });
-        if (destroyed) return;
-        videoEl!.srcObject = mediaStream;
-        await videoEl!.play();
-        camReady = true;
-        setCamActive(true);
-
-        if (typeof window.Hands === 'function') {
-          handsDetector = new window.Hands({
-            locateFile: (file: string) => `/mediapipe/hands/${file}`,
-          });
-          handsDetector.setOptions({
-            maxNumHands: 2,
-            modelComplexity: 1,
-            minDetectionConfidence: 0.72,
-            minTrackingConfidence: 0.65,
-          });
-          handsDetector.onResults(onHandsResults);
-          pumpCamera();
+        if (destroyed) {
+          mediaStream.getTracks().forEach((t) => t.stop());
+          return;
         }
+
+        videoEl!.srcObject = mediaStream;
+        if (videoEl!.readyState < 2) {
+          await new Promise<void>((resolve) => {
+            const onLoaded = () => {
+              videoEl!.removeEventListener('loadedmetadata', onLoaded);
+              resolve();
+            };
+            videoEl!.addEventListener('loadedmetadata', onLoaded);
+            window.setTimeout(resolve, 1500);
+          });
+        }
+        await videoEl!.play();
+        if (destroyed) return;
+
+        // Show live camera PiP immediately while MediaPipe lite model loads in the background!
+        camReady = true;
+        mpReady = false;
+        currentGestureBadge = 'Loading hand AI…';
+        setCamActive(true);
+        setCamLoading(false);
+
+        await loadMediaPipeScript();
+        if (destroyed || !camReady) return;
+
+        if (typeof window.Hands !== 'function') {
+          throw new Error('Hand AI script did not initialize. Please reload and try again.');
+        }
+
+        handsDetector = new window.Hands({
+          locateFile: (file: string) => `/mediapipe/hands/${file}`,
+        });
+        handsDetector.setOptions({
+          maxNumHands: 2,
+          modelComplexity: 0, // Lite model (2MB): 3x faster startup with crisp single-hand accuracy
+          minDetectionConfidence: 0.68,
+          minTrackingConfidence: 0.6,
+        });
+        handsDetector.onResults(onHandsResults);
+        pumpCamera();
       } catch (err) {
-        setCamError(err instanceof Error ? err.message : 'Camera access denied.');
+        const msg =
+          err instanceof DOMException && (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError')
+            ? 'Camera permission blocked — allow camera access in your browser address bar, then try again.'
+            : err instanceof DOMException && err.name === 'NotFoundError'
+              ? 'No webcam detected on this device.'
+              : err instanceof Error
+                ? err.message
+                : 'Could not open camera.';
+        stopCamera();
+        if (!destroyed) setCamError(msg);
+      } finally {
+        camStarting = false;
+        if (!destroyed) setCamLoading(false);
       }
     }
 
     engineRef.current = {
       startCamera,
+      stopCamera,
       advanceManual: unlockNextStage,
       resetTree,
       handleCanvasClick,
@@ -1038,22 +1126,48 @@ export function AsciiHandTreeSpace({
           ← back to house
         </button>
 
-        {!camActive && stageState >= 3 && (
-          <button
-            type="button"
-            onClick={() => engineRef.current?.startCamera()}
-            style={{
-              background: 'rgba(244,207,103,0.9)',
-              border: 'none',
-              borderRadius: 999,
-              color: '#382E28',
-              fontSize: '0.96rem',
-              fontWeight: 700,
-              padding: '5px 14px',
-            }}
-          >
-            👌 Hand Santa
-          </button>
+        {!placingLetterId && (
+          camActive ? (
+            <button
+              type="button"
+              onClick={() => engineRef.current?.stopCamera()}
+              style={{
+                background: 'rgba(253,251,244,0.88)',
+                border: '2px solid rgba(46,106,78,0.55)',
+                borderRadius: 999,
+                color: '#1C4B3F',
+                fontSize: '0.94rem',
+                fontWeight: 700,
+                padding: '5px 14px',
+              }}
+            >
+              📷 Camera On · Stop
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={camLoading}
+              onClick={() => {
+                dismissGuideForever();
+                engineRef.current?.startCamera();
+              }}
+              style={{
+                background: 'rgba(244,207,103,0.94)',
+                border: 'none',
+                borderRadius: 999,
+                color: '#382E28',
+                fontSize: '0.96rem',
+                fontWeight: 700,
+                padding: '5px 14px',
+              }}
+            >
+              {camLoading
+                ? 'Opening camera…'
+                : stageState >= 3
+                  ? '👌 Hand Santa'
+                  : '🖐️ Hand Camera'}
+            </button>
+          )
         )}
 
         {stageState > 0 && !placingLetterId && (
@@ -1156,12 +1270,13 @@ export function AsciiHandTreeSpace({
             <button
               type="button"
               className="btn-crimson"
+              disabled={camLoading}
               onClick={() => {
                 dismissGuideForever();
                 engineRef.current?.startCamera();
               }}
             >
-              🖐️ Hand Camera
+              {camLoading ? 'Opening camera…' : '🖐️ Hand Camera'}
             </button>
             <button
               type="button"
@@ -1277,6 +1392,31 @@ export function AsciiHandTreeSpace({
               )}
             </>
           )}
+        </div>
+      )}
+
+      {/* Always-visible camera error toast at ANY stage so camera issues never fail silently */}
+      {camError && (
+        <div
+          role="alert"
+          style={{
+            position: 'fixed',
+            top: 68,
+            left: '50%',
+            transform: 'translateX(-50%)',
+            zIndex: 76,
+            background: 'rgba(142, 31, 36, 0.95)',
+            color: '#FDFBF4',
+            borderRadius: 14,
+            padding: '10px 18px',
+            fontSize: '0.94rem',
+            fontWeight: 700,
+            maxWidth: '90vw',
+            textAlign: 'center',
+            boxShadow: '0 8px 20px rgba(0,0,0,0.35)',
+          }}
+        >
+          {camError}
         </div>
       )}
 
