@@ -183,6 +183,28 @@ export async function GET(req: Request) {
   const myReadingCheck = buildReadingCheckStats(me.id);
   const partnerReadingCheck = buildReadingCheckStats(partner?.id ?? null);
 
+  // 5) Chronological Sent History / Dispatch Log (status & timestamp ONLY — never exposes content for sealed letters)
+  const dispatchLog = sealedLetters
+    .map((letter) => {
+      const pick = pickByLetter.get(letter.id) || null;
+      const author = memberMap.get(letter.author_id);
+      const isMine = letter.author_id === me.id;
+      const canRead =
+        (isMine && Boolean(pick && pick.solved_at)) ||
+        (!isMine && unlocked && Boolean(pick && pick.reader_id === me.id && pick.solved_at));
+      return {
+        letterId: letter.id,
+        dayIndex: letter.day_index,
+        isMine,
+        authorName: author?.display_name || 'Penfriend',
+        stringColor: author?.string_color || 'brick_red',
+        sealedAt: letter.sealed_at || letter.updated_at,
+        solvedAt: pick?.solved_at || null,
+        canRead,
+      };
+    })
+    .sort((a, b) => new Date(b.sealedAt).getTime() - new Date(a.sealedAt).getTime());
+
   // Finale check: when ALL sealed letters on both sides have been opened (and there is at least 1 letter per side, or all sealed > 0)
   const allCompleted =
     unlocked &&
@@ -195,6 +217,7 @@ export async function GET(req: Request) {
       ? { id: partner.id, displayName: partner.display_name, stringColor: partner.string_color }
       : null,
     entries: visibleEntries,
+    dispatchLog,
     stats: {
       myTotalWords,
       partnerTotalWords,
