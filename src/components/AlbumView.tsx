@@ -31,10 +31,35 @@ interface ReadingCheckStats {
   byDay: Array<{ dayIndex: number; correct: boolean }>;
 }
 
+function formatSentTimestamp(iso: string | null | undefined): string | null {
+  if (!iso) return null;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  return new Intl.DateTimeFormat('en-US', {
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).format(d);
+}
+
+interface DispatchLogItem {
+  letterId: string;
+  dayIndex: number;
+  isMine: boolean;
+  authorName: string;
+  stringColor: StringColor;
+  sealedAt: string;
+  solvedAt: string | null;
+  canRead: boolean;
+}
+
 interface AlbumResponse {
   me: { id: string; displayName: string; stringColor: StringColor };
   partner: { id: string; displayName: string; stringColor: StringColor } | null;
   entries: AlbumEntry[];
+  dispatchLog?: DispatchLogItem[];
   stats: {
     myTotalWords: number;
     partnerTotalWords: number;
@@ -213,6 +238,11 @@ export function AlbumView({ onOpenLetter }: AlbumViewProps) {
                         </span>
                       )}
                     </div>
+                    {entry.sealedAt && (
+                      <div className="font-mono" style={{ fontSize: '0.7rem', color: '#7A685B' }}>
+                        Sent {formatSentTimestamp(entry.sealedAt)}
+                      </div>
+                    )}
                   </button>
                 ))}
               </div>
@@ -272,11 +302,89 @@ export function AlbumView({ onOpenLetter }: AlbumViewProps) {
                           : 'Opened · Read →'
                         : 'Sealed until opened'}
                     </div>
+                    {entry.sealedAt && (
+                      <div className="font-mono" style={{ fontSize: '0.7rem', color: '#7A685B' }}>
+                        Sent {formatSentTimestamp(entry.sealedAt)}
+                      </div>
+                    )}
                   </button>
                 ))}
               </div>
             )}
           </section>
+
+          {/* Chronological Sent History / Dispatch Log (both penfriends, timestamps only for sealed letters) */}
+          {data.dispatchLog && data.dispatchLog.length > 0 && (
+            <section className="cotton-paper" style={{ padding: '20px 24px' }} aria-label="Sent history timeline">
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 12 }}>
+                <h2 style={{ margin: 0, fontSize: '1.3rem', color: '#8E1F24' }}>
+                  Sent History
+                </h2>
+                <span className="font-mono" style={{ fontSize: '0.76rem', color: '#6D5E52' }}>
+                  {data.dispatchLog.length} DISPATCHED
+                </span>
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                {data.dispatchLog.map((item) => (
+                  <div
+                    key={item.letterId}
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      flexWrap: 'wrap',
+                      gap: 8,
+                      padding: '9px 12px',
+                      borderRadius: 10,
+                      background: '#F6F1E4',
+                      borderLeft: `4px solid ${item.stringColor === 'brick_red' ? '#C8443C' : '#2E6A4E'}`,
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                      <span
+                        className="font-mono"
+                        style={{
+                          fontSize: '0.74rem',
+                          fontWeight: 800,
+                          color: item.stringColor === 'brick_red' ? '#8E1F24' : '#1C4B3F',
+                        }}
+                      >
+                        DAY {String(item.dayIndex).padStart(2, '0')}
+                      </span>
+                      <strong style={{ color: '#2A211C', fontSize: '0.96rem' }}>
+                        {item.authorName}{item.isMine ? ' (you)' : ''}
+                      </strong>
+                      <span className="font-mono" style={{ fontSize: '0.78rem', color: '#6D5E52' }}>
+                        · Sent {formatSentTimestamp(item.sealedAt)}
+                      </span>
+                    </div>
+
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      {item.solvedAt && (
+                        <span className="font-mono" style={{ fontSize: '0.72rem', color: '#2E6A4E' }}>
+                          Opened {formatSentTimestamp(item.solvedAt)}
+                        </span>
+                      )}
+                      {item.canRead ? (
+                        <button
+                          type="button"
+                          className="btn-paper"
+                          onClick={() => onOpenLetter(item.letterId)}
+                          style={{ padding: '3px 10px', minHeight: 30, fontSize: '0.82rem' }}
+                        >
+                          Read →
+                        </button>
+                      ) : (
+                        <span className="font-mono" style={{ fontSize: '0.74rem', color: '#8A7464' }}>
+                          Sealed ✦
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
         </div>
       ) : (
         /* Clean 2-Column Stats Spread: Words Written + Reading Check Scoreboard */

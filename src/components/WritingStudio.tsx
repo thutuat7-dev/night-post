@@ -24,6 +24,7 @@ interface DayApiPayload {
   writingAllowed: boolean;
   status: 'none' | 'draft' | 'sealed';
   letterId?: string;
+  sealedAt?: string | null;
   stampUrl?: string | null;
   wordCount?: number;
   solvedByPartner?: boolean;
@@ -442,6 +443,22 @@ export function WritingStudio({
             )}
             <p style={{ margin: '0 0 8px', color: '#5E5046' }}>
               {data.wordCount} words sealed safely inside the envelope.
+              {data.sealedAt && (
+                <>
+                  {' '}
+                  <span className="font-mono" style={{ fontSize: '0.84rem', color: '#7A685B' }}>
+                    (Sent{' '}
+                    {new Intl.DateTimeFormat('en-US', {
+                      month: 'short',
+                      day: 'numeric',
+                      hour: '2-digit',
+                      minute: '2-digit',
+                      hour12: false,
+                    }).format(new Date(data.sealedAt))}
+                    )
+                  </span>
+                </>
+              )}
             </p>
             <p style={{ margin: 0, color: '#1C4B3F', fontSize: '0.94rem' }}>
               {data.solvedByPartner

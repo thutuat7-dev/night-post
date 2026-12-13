@@ -18,6 +18,7 @@ interface LetterDetailPayload {
   authorId: string;
   authorName: string;
   isAuthor: boolean;
+  sealedAt?: string | null;
   stampUrl: string | null;
   canRead: boolean;
   prompt: ClientPrompt | null;
@@ -256,8 +257,20 @@ export function LetterReaderAndReport({
                 <div className="font-display" style={{ fontSize: '1.35rem', color: '#C8443C' }}>
                   Day {String(detail.dayIndex).padStart(2, '0')} · from {detail.authorName}
                 </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 4, fontSize: '0.88rem', color: '#7A685B' }}>
+                <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginTop: 4, fontSize: '0.88rem', color: '#7A685B' }}>
                   <span>{detail.wordCount} words</span>
+                  {detail.sealedAt && (
+                    <span className="font-mono" style={{ fontSize: '0.78rem' }}>
+                      · Sent{' '}
+                      {new Intl.DateTimeFormat('en-US', {
+                        month: 'short',
+                        day: 'numeric',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                        hour12: false,
+                      }).format(new Date(detail.sealedAt))}
+                    </span>
+                  )}
                   {detail.secretPlain && (
                     <span style={{ background: '#F4E6C0', color: '#382E28', padding: '1px 9px', borderRadius: 999, fontWeight: 700 }}>
                       ✦ {detail.secretPlain}
