@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getStore } from '@/lib/db';
+import { getJourneyPreset, getRoomTotalDays } from '@/lib/journeyPresets';
 import { requireRoomAuth } from '@/lib/serverHelpers';
 import { getSignedStampUrl } from '@/lib/storage';
 import { getCalendarDateVN, isUnlockPhase } from '@/lib/time';
@@ -44,9 +45,10 @@ export async function POST(req: Request) {
     );
   }
 
-  if (targetLetter.day_index === 14 && targetLetter.word_count === 0) {
+  const duoDay = getJourneyPreset(getRoomTotalDays(room.start_at, room.unlock_at)).duoPhotoDay;
+  if (targetLetter.day_index === duoDay && targetLetter.word_count === 0) {
     return NextResponse.json(
-      { error: 'Day 14 is your Together Photo Strip — open Door 14 directly!' },
+      { error: `Day ${duoDay} is your Together Photo Strip — open Door ${duoDay} directly!` },
       { status: 400 }
     );
   }

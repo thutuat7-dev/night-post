@@ -5,7 +5,11 @@ import { getStore } from '@/lib/db';
 import { generateRoomCode } from '@/lib/cryptoHelpers';
 import { checkGuessRateLimit } from '@/lib/rateLimit';
 import { validateDisplayName, validatePin } from '@/lib/rules';
-import { buildTodayScheduleWindow, getServerNow } from '@/lib/time';
+import {
+  buildChristmasCountdownWindow,
+  buildTodayScheduleWindow,
+  getServerNow,
+} from '@/lib/time';
 import type { StringColor } from '@/lib/types';
 
 export async function POST(req: Request) {
@@ -29,7 +33,8 @@ export async function POST(req: Request) {
       displayName?: string;
       pin?: string;
       stringColor?: StringColor;
-      scheduleMode?: 'today' | 'christmas';
+      scheduleMode?: 'today' | 'christmas' | 'christmas_auto';
+      presetDays?: number;
     };
 
     const displayName = (body.displayName || '').trim();
@@ -51,10 +56,17 @@ export async function POST(req: Request) {
     }
 
     const now = getServerNow(req.headers.get('cookie'));
+    const validPresetDays =
+      typeof body.presetDays === 'number' && Number.isInteger(body.presetDays) && body.presetDays >= 1 && body.presetDays <= 14
+        ? body.presetDays
+        : undefined;
+
     const schedule =
-      body.scheduleMode === 'today'
-        ? buildTodayScheduleWindow(now)
-        : { startAt: DEFAULT_START_AT, unlockAt: DEFAULT_UNLOCK_AT };
+      body.scheduleMode === 'christmas_auto' || validPresetDays !== undefined
+        ? buildChristmasCountdownWindow(now, validPresetDays)
+        : body.scheduleMode === 'today'
+          ? buildTodayScheduleWindow(now)
+          : { startAt: DEFAULT_START_AT, unlockAt: DEFAULT_UNLOCK_AT };
 
     const store = getStore();
     let code = generateRoomCode();

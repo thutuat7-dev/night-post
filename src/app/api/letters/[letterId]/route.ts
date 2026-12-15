@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getStore } from '@/lib/db';
+import { getRoomTotalDays } from '@/lib/journeyPresets';
 import { buildClientReadingQuiz, buildHintPattern } from '@/lib/rules';
 import { requireRoomAuth } from '@/lib/serverHelpers';
 import { getSignedStampUrl } from '@/lib/storage';
@@ -85,13 +86,15 @@ export async function GET(
     });
   }
 
+  const totalDays = getRoomTotalDays(room.start_at, room.unlock_at);
   const prompt = getOpenPromptForDay(
     letter.day_index,
     now,
     otherMember?.display_name,
     room.start_at,
     room.id,
-    room.topic_schedule
+    room.topic_schedule,
+    totalDays
   );
 
   const readerMember = pick ? members.find((m) => m.id === pick.reader_id) || otherMember : otherMember;

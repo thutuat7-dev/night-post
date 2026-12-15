@@ -1,8 +1,8 @@
 import { NextResponse } from 'next/server';
 import { getStore } from '@/lib/db';
+import { getJourneyPreset, getRoomTotalDays } from '@/lib/journeyPresets';
 import { requireRoomAuth } from '@/lib/serverHelpers';
 import {
-  TOPIC_DRAFT_PICK_COUNT,
   buildDraftedSchedule,
   getDraftPoolForClient,
   isValidPoolTopicId,
@@ -11,19 +11,23 @@ import {
 /**
  * GET /api/topic-draft
  * Returns the 28-topic teaser pool (id, teaser, format, level — NEVER tags or full tasks)
- * and the current room's draft status.
- * Once `room.topic_schedule` is built, returns `{ status: 'complete' }` and never shows the draft again.
+ * and the current room's draft status, automatically scaled to the room's preset duration (1–14 days).
  */
 export async function GET(req: Request) {
   const auth = await requireRoomAuth(req);
   if (!auth.ok) return auth.response;
   const { room, me, partner } = auth.ctx;
 
-  const hasSchedule = Array.isArray(room.topic_schedule) && room.topic_schedule.length === 12;
+  const totalDays = getRoomTotalDays(room.start_at, room.unlock_at);
+  const preset = getJourneyPreset(totalDays);
+
+  const hasSchedule =
+    preset.middleCount === 0 ||
+    (Array.isArray(room.topic_schedule) && room.topic_schedule.length === preset.middleCount);
   if (hasSchedule) {
     return NextResponse.json({
       status: 'complete',
-      requiredCount: TOPIC_DRAFT_PICK_COUNT,
+      requiredCount: preset.draftPickCount,
       myPicks: me.topic_picks ?? null,
       partnerJoined: Boolean(partner),
       partnerName: partner?.display_name ?? null,
@@ -36,7 +40,7 @@ export async function GET(req: Request) {
 
   return NextResponse.json({
     status: myPicked ? 'waiting_partner' : 'drafting',
-    requiredCount: TOPIC_DRAFT_PICK_COUNT,
+    requiredCount: preset.draftPickCount,
     pool: getDraftPoolForClient(),
     myPicks: myPicked ? me.topic_picks : null,
     partnerJoined: Boolean(partner),
@@ -47,16 +51,22 @@ export async function GET(req: Request) {
 
 /**
  * POST /api/topic-draft
- * Submits the caller's 8 preferred topic IDs from the 28-topic pool.
- * As soon as BOTH members have submitted, automatically builds and saves the 12-day
- * schedule for Days 2–13 into `rooms.topic_schedule`.
+ * Submits the caller's preferred topic IDs from the 28-topic pool.
+ * As soon as BOTH members have submitted, automatically builds and saves the exact
+ * middle-day schedule into `rooms.topic_schedule`.
  */
 export async function POST(req: Request) {
   const auth = await requireRoomAuth(req);
   if (!auth.ok) return auth.response;
   const { room, me, partner, now } = auth.ctx;
 
-  if (Array.isArray(room.topic_schedule) && room.topic_schedule.length === 12) {
+  const totalDays = getRoomTotalDays(room.start_at, room.unlock_at);
+  const preset = getJourneyPreset(totalDays);
+
+  if (
+    preset.middleCount === 0 ||
+    (Array.isArray(room.topic_schedule) && room.topic_schedule.length === preset.middleCount)
+  ) {
     return NextResponse.json({ error: 'Topic draft is already complete.' }, { status: 409 });
   }
 
@@ -64,10 +74,11 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: 'You have already locked in your topic picks.' }, { status: 409 });
   }
 
+  const requiredCount = preset.draftPickCount;
   const body = (await req.json()) as { picks?: unknown };
   if (!Array.isArray(body.picks)) {
     return NextResponse.json(
-      { error: `Please select ${TOPIC_DRAFT_PICK_COUNT} topics.` },
+      { error: `Please select ${requiredCount} topics.` },
       { status: 400 }
     );
   }
@@ -76,9 +87,9 @@ export async function POST(req: Request) {
     new Set(body.picks.filter((x): x is string => typeof x === 'string' && isValidPoolTopicId(x)))
   );
 
-  if (uniquePicks.length !== TOPIC_DRAFT_PICK_COUNT) {
+  if (uniquePicks.length !== requiredCount) {
     return NextResponse.json(
-      { error: `Please pick exactly ${TOPIC_DRAFT_PICK_COUNT} distinct topics.` },
+      { error: `Please pick exactly ${requiredCount} distinct topics.` },
       { status: 400 }
     );
   }
@@ -91,7 +102,12 @@ export async function POST(req: Request) {
   const freshPartner = freshMembers.find((m) => m.id !== me.id) || partner;
 
   if (freshPartner && Array.isArray(freshPartner.topic_picks) && freshPartner.topic_picks.length > 0) {
-    const schedule = buildDraftedSchedule(room.id, uniquePicks, freshPartner.topic_picks);
+    const schedule = buildDraftedSchedule(
+      room.id,
+      uniquePicks,
+      freshPartner.topic_picks,
+      preset.middleCount
+    );
     await store.setRoomTopicSchedule(room.id, schedule);
     return NextResponse.json({
       status: 'complete',

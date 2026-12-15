@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getStore } from '@/lib/db';
+import { getJourneyPreset, getRoomTotalDays } from '@/lib/journeyPresets';
 import { requireRoomAuth } from '@/lib/serverHelpers';
 import {
   decodePngDataUrl,
@@ -45,9 +46,12 @@ export async function GET(req: Request) {
   if (!auth.ok) return auth.response;
   const { room, me, members, now } = auth.ctx;
 
-  if (!isDayOpen(14, now, room.start_at)) {
+  const totalDays = getRoomTotalDays(room.start_at, room.unlock_at);
+  const duoDay = getJourneyPreset(totalDays).duoPhotoDay;
+
+  if (!isDayOpen(duoDay, now, room.start_at, totalDays)) {
     return NextResponse.json(
-      { error: 'The Day 14 Together Photo Booth opens on Day 14.' },
+      { error: `The Together Photo Booth opens on Day ${duoDay}.` },
       { status: 403 }
     );
   }
@@ -110,9 +114,12 @@ export async function POST(req: Request) {
   if (!auth.ok) return auth.response;
   const { room, me, now } = auth.ctx;
 
-  if (!isDayOpen(14, now, room.start_at)) {
+  const totalDays = getRoomTotalDays(room.start_at, room.unlock_at);
+  const duoDay = getJourneyPreset(totalDays).duoPhotoDay;
+
+  if (!isDayOpen(duoDay, now, room.start_at, totalDays)) {
     return NextResponse.json(
-      { error: 'The Day 14 Together Photo Booth opens on Day 14.' },
+      { error: `The Together Photo Booth opens on Day ${duoDay}.` },
       { status: 403 }
     );
   }
@@ -241,15 +248,15 @@ export async function POST(req: Request) {
     completed_at: now.toISOString(),
   });
 
-  // Automatically hang the completed Day 14 Duo Strip on the shared 3D Christmas Tree!
-  const existingDay14 = await store.getLetterByAuthorDay(room.id, me.id, 14);
-  if (!existingDay14 || existingDay14.status !== 'sealed') {
+  // Automatically hang the completed final-day Duo Strip on the shared 3D Christmas Tree!
+  const existingDuoDay = await store.getLetterByAuthorDay(room.id, me.id, duoDay);
+  if (!existingDuoDay || existingDuoDay.status !== 'sealed') {
     await store.sealLetter({
       room_id: room.id,
       author_id: me.id,
-      day_index: 14,
+      day_index: duoDay,
       greeting: '',
-      body: 'Day 14 · Together Photo Booth Strip',
+      body: `Day ${duoDay} · Together Photo Booth Strip`,
       word_count: 0,
       checklist: [true, true, true],
       stamp_path: finalStripPath,

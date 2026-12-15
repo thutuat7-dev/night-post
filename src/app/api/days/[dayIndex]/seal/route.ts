@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getStore } from '@/lib/db';
 import { hashSecretWord } from '@/lib/cryptoHelpers';
+import { getJourneyPreset, getRoomTotalDays } from '@/lib/journeyPresets';
 import {
   countWords,
   extractSecretHints,
@@ -25,13 +26,16 @@ export async function POST(
   if (!auth.ok) return auth.response;
   const { room, me, partner, now } = auth.ctx;
 
+  const totalDays = getRoomTotalDays(room.start_at, room.unlock_at);
+  const preset = getJourneyPreset(totalDays);
+
   const { dayIndex: rawDay } = await context.params;
   const dayIndex = Number(rawDay);
-  if (!Number.isInteger(dayIndex) || dayIndex < 1 || dayIndex > 14) {
+  if (!Number.isInteger(dayIndex) || dayIndex < 1 || dayIndex > totalDays) {
     return NextResponse.json({ error: 'Invalid day index.' }, { status: 400 });
   }
 
-  if (!isDayOpen(dayIndex, now, room.start_at)) {
+  if (!isDayOpen(dayIndex, now, room.start_at, totalDays)) {
     return NextResponse.json({ error: 'This day has not opened yet.' }, { status: 403 });
   }
 
@@ -59,10 +63,12 @@ export async function POST(
     quiz?: Partial<LetterQuizInput> | null;
   };
 
-  const hasSchedule = Array.isArray(room.topic_schedule) && room.topic_schedule.length === 12;
-  if (dayIndex >= 2 && dayIndex <= 13 && !hasSchedule) {
+  const hasSchedule =
+    preset.middleCount === 0 ||
+    (Array.isArray(room.topic_schedule) && room.topic_schedule.length === preset.middleCount);
+  if (dayIndex >= 2 && dayIndex < preset.duoPhotoDay && !hasSchedule) {
     return NextResponse.json(
-      { error: 'Finish the Topic Draft together before sealing Days 2–13.' },
+      { error: `Finish the Topic Draft together before sealing Days 2–${preset.duoPhotoDay - 1}.` },
       { status: 403 }
     );
   }
@@ -73,7 +79,8 @@ export async function POST(
     partner?.display_name,
     room.start_at,
     room.id,
-    room.topic_schedule
+    room.topic_schedule,
+    totalDays
   );
   if (!prompt) {
     return NextResponse.json({ error: 'Prompt not available yet.' }, { status: 403 });

@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getStore } from '@/lib/db';
+import { getRoomTotalDays } from '@/lib/journeyPresets';
 import { countWords } from '@/lib/rules';
 import { requireRoomAuth } from '@/lib/serverHelpers';
 import { isDayOpen, isWritingPhase } from '@/lib/time';
@@ -13,13 +14,14 @@ export async function PUT(
   if (!auth.ok) return auth.response;
   const { room, me, partner, now } = auth.ctx;
 
+  const totalDays = getRoomTotalDays(room.start_at, room.unlock_at);
   const { dayIndex: rawDay } = await context.params;
   const dayIndex = Number(rawDay);
-  if (!Number.isInteger(dayIndex) || dayIndex < 1 || dayIndex > 14) {
+  if (!Number.isInteger(dayIndex) || dayIndex < 1 || dayIndex > totalDays) {
     return NextResponse.json({ error: 'Invalid day index.' }, { status: 400 });
   }
 
-  if (!isDayOpen(dayIndex, now, room.start_at)) {
+  if (!isDayOpen(dayIndex, now, room.start_at, totalDays)) {
     return NextResponse.json({ error: 'This day has not opened yet.' }, { status: 403 });
   }
 
@@ -60,7 +62,8 @@ export async function PUT(
     partner?.display_name,
     room.start_at,
     room.id,
-    room.topic_schedule
+    room.topic_schedule,
+    totalDays
   );
   const greeting =
     typeof payload.greeting === 'string' ? payload.greeting.slice(0, 120) : prompt?.greeting || '';

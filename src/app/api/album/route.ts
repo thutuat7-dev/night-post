@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getStore } from '@/lib/db';
+import { getJourneyPreset, getRoomTotalDays } from '@/lib/journeyPresets';
 import { buildClientReadingQuiz } from '@/lib/rules';
 import { requireRoomAuth } from '@/lib/serverHelpers';
 import { getSignedStampUrl } from '@/lib/storage';
@@ -23,8 +24,11 @@ export async function GET(req: Request) {
       ? await getSignedStampUrl(duo.final_strip_path, room.id)
       : null;
 
+  const totalDays = getRoomTotalDays(room.start_at, room.unlock_at);
+  const duoDay = getJourneyPreset(totalDays).duoPhotoDay;
+
   const sealedLetters = letters
-    .filter((l) => l.status === 'sealed' && !(l.day_index === 14 && l.word_count === 0))
+    .filter((l) => l.status === 'sealed' && !(l.day_index === duoDay && l.word_count === 0))
     .sort((a, b) => a.day_index - b.day_index);
 
   const memberMap = new Map(members.map((m) => [m.id, m]));
@@ -62,7 +66,8 @@ export async function GET(req: Request) {
             recipient?.display_name,
             room.start_at,
             room.id,
-            room.topic_schedule
+            room.topic_schedule,
+            totalDays
           )
         : null;
 

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
-import { TOTAL_DAYS, isDevTimeAllowed } from '@/lib/config';
+import { isDevTimeAllowed } from '@/lib/config';
 import { getStore } from '@/lib/db';
+import { getJourneyPreset, getRoomTotalDays } from '@/lib/journeyPresets';
 import { buildHintPattern } from '@/lib/rules';
 import { requireRoomAuth } from '@/lib/serverHelpers';
 import { getSignedStampUrl } from '@/lib/storage';
@@ -17,7 +18,7 @@ import {
   isDayOpen,
   isUnlockPhase,
 } from '@/lib/time';
-import { TOPIC_DRAFT_PICK_COUNT, getDayDateLabel } from '@/lib/topics';
+import { getDayDateLabel } from '@/lib/topics';
 import { getSpotIndexForLetter } from '@/lib/treeSpots';
 import type {
   ActivePickSummary,
@@ -42,9 +43,13 @@ export async function GET(req: Request) {
   const pickByLetter = new Map(picks.map((p) => [p.letter_id, p]));
   const reportByLetter = new Map(reports.map((r) => [r.letter_id, r]));
 
+  const totalDays = getRoomTotalDays(room.start_at, room.unlock_at);
+  const preset = getJourneyPreset(totalDays);
+  const duoDay = preset.duoPhotoDay;
+
   const phase = getPhase(now, room.start_at, room.unlock_at);
-  const openDayCount = getOpenDayCount(now, room.start_at);
-  const todayDayIndex = getTodayDayIndex(now, room.start_at, room.unlock_at);
+  const openDayCount = getOpenDayCount(now, room.start_at, totalDays);
+  const todayDayIndex = getTodayDayIndex(now, room.start_at, room.unlock_at, totalDays);
   const unlocked = isUnlockPhase(now, room.unlock_at);
   const todayDateVN = getCalendarDateVN(now);
 
@@ -61,9 +66,9 @@ export async function GET(req: Request) {
     })
   );
 
-  // Build 14 day summaries
+  // Build dynamic day summaries (1..totalDays, matching the room's chosen Christmas countdown preset!)
   const days: DaySummary[] = [];
-  for (let d = 1; d <= TOTAL_DAYS; d++) {
+  for (let d = 1; d <= totalDays; d++) {
     const myLetter = letters.find((l) => l.author_id === me.id && l.day_index === d) || null;
     const partnerLetter = partner
       ? letters.find((l) => l.author_id === partner.id && l.day_index === d && l.status === 'sealed') ||
@@ -79,7 +84,7 @@ export async function GET(req: Request) {
     days.push({
       dayIndex: d,
       dateLabel: getDayDateLabel(d, room.start_at),
-      isOpen: isDayOpen(d, now, room.start_at),
+      isOpen: isDayOpen(d, now, room.start_at, totalDays),
       isToday: todayDayIndex === d,
       myStatus: !myLetter ? 'none' : myLetter.status,
       partnerStatus: partnerLetter ? 'sealed' : 'none',
@@ -106,7 +111,7 @@ export async function GET(req: Request) {
       const solved = Boolean(pick?.solved_at);
       const urls = urlCache.get(l.id);
 
-      const isDuoStrip = l.day_index === 14 && l.word_count === 0;
+      const isDuoStrip = l.day_index === duoDay && l.word_count === 0;
       let statusLabel = isDuoStrip ? 'Together Photo Strip ♥' : 'Sealed until Christmas';
       let openedDateLabel: string | null = null;
       if (!isDuoStrip && unlocked) {
@@ -195,7 +200,7 @@ export async function GET(req: Request) {
 
   const partnerSealedLetters = partner
     ? sealedLetters.filter(
-        (l) => l.author_id === partner.id && !(l.day_index === 14 && l.word_count === 0)
+        (l) => l.author_id === partner.id && !(l.day_index === duoDay && l.word_count === 0)
       )
     : [];
   const pickedIds = new Set(myPicks.map((p) => p.letter_id));
@@ -232,9 +237,11 @@ export async function GET(req: Request) {
     })
     .filter((b): b is NonNullable<typeof b> => b !== null);
 
-  const hasSchedule = Array.isArray(room.topic_schedule) && room.topic_schedule.length === 12;
-  const hasLegacyMiddleLetters = sealedLetters.some((l) => l.day_index >= 2 && l.day_index <= 13);
-  const needsDraft = !hasSchedule && !hasLegacyMiddleLetters && phase !== 'opening';
+  const hasSchedule =
+    preset.middleCount === 0 ||
+    (Array.isArray(room.topic_schedule) && room.topic_schedule.length === preset.middleCount);
+  const hasLegacyMiddleLetters = sealedLetters.some((l) => l.day_index >= 2 && l.day_index < duoDay);
+  const needsDraft = preset.middleCount > 0 && !hasSchedule && !hasLegacyMiddleLetters && phase !== 'opening';
 
   const payload: RoomStateResponse = {
     serverNowIso: now.toISOString(),
@@ -250,13 +257,16 @@ export async function GET(req: Request) {
       needsDraft,
       myPicked: Boolean(me.topic_picks && me.topic_picks.length > 0),
       partnerPicked: Boolean(partner?.topic_picks && partner.topic_picks.length > 0),
-      requiredCount: TOPIC_DRAFT_PICK_COUNT,
+      requiredCount: preset.draftPickCount,
     },
     room: {
       id: room.id,
       code: room.code,
       startAt: room.start_at,
       unlockAt: room.unlock_at,
+      totalDays,
+      duoPhotoDay: duoDay,
+      soloPhotoDays: [...preset.soloPhotoDays],
     },
     me: {
       id: me.id,
