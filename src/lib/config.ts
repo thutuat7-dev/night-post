@@ -24,16 +24,17 @@ export const MAX_SECRET_WORD_CHARS = 30;
 export const MAX_ROOM_MEMBERS = 2;
 export const GUESS_RATE_LIMIT_PER_MIN = 10;
 
-// Special Photo Booth days:
-// - Days 5 & 10: Solo Photo Booth strip + holiday stickers (no crayon drawing, no secret word)
-// - Day 14: Split-half 2-person Photo Booth finale (no letter required!)
+import { getPhotoBoothModeForDay as getPresetPhotoBoothMode } from './journeyPresets';
+
+// Special Photo Booth days (defaults for classic 14-day rooms; dynamic rooms use journeyPresets.ts)
 export const SOLO_PHOTOBOOTH_DAYS = [5, 10] as const;
 export const DUO_PHOTOBOOTH_DAY = 14 as const;
 
-export function getPhotoBoothModeForDay(dayIndex: number): 'none' | 'solo' | 'duo' {
-  if (dayIndex === DUO_PHOTOBOOTH_DAY) return 'duo';
-  if ((SOLO_PHOTOBOOTH_DAYS as readonly number[]).includes(dayIndex)) return 'solo';
-  return 'none';
+export function getPhotoBoothModeForDay(
+  dayIndex: number,
+  totalDays = TOTAL_DAYS
+): 'none' | 'solo' | 'duo' {
+  return getPresetPhotoBoothMode(dayIndex, totalDays);
 }
 
 export const SESSION_COOKIE_NAME = 'night_post_session';

@@ -101,17 +101,69 @@ export function getDayOpenTime(dayIndex: number, startAtIso = DEFAULT_START_AT):
 }
 
 /**
- * Builds a 14-day writing window starting today at 00:00 Asia/Ho_Chi_Minh,
- * unlocking for Phase 2 on Day 15 at 00:00 Asia/Ho_Chi_Minh.
+ * Builds an N-day writing window starting today at 00:00 Asia/Ho_Chi_Minh,
+ * unlocking for Phase 2 on Day (N+1) at 00:00 Asia/Ho_Chi_Minh.
  */
-export function buildTodayScheduleWindow(now: Date): { startAt: string; unlockAt: string } {
+export function buildTodayScheduleWindow(
+  now: Date,
+  totalDays = TOTAL_DAYS
+): { startAt: string; unlockAt: string; totalDays: number } {
+  const days = Math.max(1, Math.min(14, Math.round(totalDays)));
   const todayStr = getCalendarDateVN(now);
   const start = new Date(`${todayStr}T00:00:00+07:00`);
-  const unlock = new Date(start.getTime() + TOTAL_DAYS * 24 * 60 * 60 * 1000);
+  const unlock = new Date(start.getTime() + days * 24 * 60 * 60 * 1000);
   return {
     startAt: start.toISOString(),
     unlockAt: unlock.toISOString(),
+    totalDays: days,
   };
+}
+
+/**
+ * Computes how many calendar days remain until the upcoming Dec 25 (Asia/Ho_Chi_Minh),
+ * clamped to our 10 adaptive late-start presets (1–10 days) when within 10 days of Christmas.
+ */
+export function getRecommendedChristmasPresetDays(now: Date): {
+  daysUntilDec25: number;
+  recommendedDays: number;
+  unlockIso: string;
+} {
+  const vn = getVNParts(now);
+  // If already on or after Dec 25 of current year, target next year's Dec 25
+  const targetYear = vn.month === 12 && vn.day >= 25 ? vn.year + 1 : vn.year;
+  const unlockIso = `${targetYear}-12-25T00:00:00+07:00`;
+  const daysUntilDec25 = getDaysUntilChristmas(now, unlockIso);
+  const recommendedDays =
+    daysUntilDec25 <= 10 ? Math.max(1, daysUntilDec25) : Math.min(14, daysUntilDec25);
+  return { daysUntilDec25, recommendedDays, unlockIso };
+}
+
+/**
+ * Builds a Christmas-aligned countdown window ending at Dec 25 00:00+07:00
+ * (or starting today for `requestedDays` if outside the final Christmas window).
+ */
+export function buildChristmasCountdownWindow(
+  now: Date,
+  requestedDays?: number
+): { startAt: string; unlockAt: string; totalDays: number } {
+  const { daysUntilDec25, recommendedDays, unlockIso } = getRecommendedChristmasPresetDays(now);
+  const chosenDays = Math.max(1, Math.min(14, Math.round(requestedDays || recommendedDays)));
+
+  // If today is within 1..14 days of Dec 25 and user chose exact matching countdown (or auto),
+  // align directly so Day 1 opens today and Phase 2 unlocks on Dec 25 00:00!
+  if (daysUntilDec25 >= 1 && daysUntilDec25 <= 14 && chosenDays === daysUntilDec25) {
+    const todayStr = getCalendarDateVN(now);
+    const start = new Date(`${todayStr}T00:00:00+07:00`);
+    const unlock = new Date(unlockIso);
+    return {
+      startAt: start.toISOString(),
+      unlockAt: unlock.toISOString(),
+      totalDays: chosenDays,
+    };
+  }
+
+  // Otherwise start immediately today for the chosen N-day template!
+  return buildTodayScheduleWindow(now, chosenDays);
 }
 
 export function formatDayDateFromStart(dayIndex: number, startAtIso = DEFAULT_START_AT): string {
@@ -123,28 +175,38 @@ export function getWritingDeadline(unlockAtIso = DEFAULT_UNLOCK_AT): Date {
   return new Date(new Date(unlockAtIso).getTime() - 1);
 }
 
-export function isDayOpen(dayIndex: number, now: Date, startAtIso = DEFAULT_START_AT): boolean {
-  if (dayIndex < 1 || dayIndex > TOTAL_DAYS) return false;
+export function isDayOpen(
+  dayIndex: number,
+  now: Date,
+  startAtIso = DEFAULT_START_AT,
+  totalDays = TOTAL_DAYS
+): boolean {
+  if (dayIndex < 1 || dayIndex > totalDays) return false;
   return now.getTime() >= getDayOpenTime(dayIndex, startAtIso).getTime();
 }
 
-export function getOpenDayCount(now: Date, startAtIso = DEFAULT_START_AT): number {
+export function getOpenDayCount(
+  now: Date,
+  startAtIso = DEFAULT_START_AT,
+  totalDays = TOTAL_DAYS
+): number {
   const startMs = new Date(startAtIso).getTime();
   if (now.getTime() < startMs) return 0;
   const diffDays = Math.floor((now.getTime() - startMs) / (24 * 60 * 60 * 1000)) + 1;
-  return Math.min(TOTAL_DAYS, Math.max(0, diffDays));
+  return Math.min(totalDays, Math.max(0, diffDays));
 }
 
 export function getTodayDayIndex(
   now: Date,
   startAtIso = DEFAULT_START_AT,
-  unlockAtIso = DEFAULT_UNLOCK_AT
+  unlockAtIso = DEFAULT_UNLOCK_AT,
+  totalDays = TOTAL_DAYS
 ): number | null {
   const startMs = new Date(startAtIso).getTime();
   const unlockMs = new Date(unlockAtIso).getTime();
   if (now.getTime() < startMs || now.getTime() >= unlockMs) return null;
   const idx = Math.floor((now.getTime() - startMs) / (24 * 60 * 60 * 1000)) + 1;
-  return idx >= 1 && idx <= TOTAL_DAYS ? idx : null;
+  return idx >= 1 && idx <= totalDays ? idx : null;
 }
 
 export function isWritingPhase(

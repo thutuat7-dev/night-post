@@ -808,7 +808,8 @@ function hydrateTopic(
   topic: ServerTopicDefinition,
   dayIndex: number,
   penfriendName?: string | null,
-  startAtIso = DEFAULT_START_AT
+  startAtIso = DEFAULT_START_AT,
+  totalDays = 14
 ): ClientPrompt {
   const dateLabel = getDayDateLabel(dayIndex, startAtIso);
   const friendLabel = penfriendName?.trim() || 'Penfriend';
@@ -817,6 +818,7 @@ function hydrateTopic(
         .replace('{penfriend}', friendLabel)
         .replace('{date}', dateLabel)
     : null;
+  const photoBoothMode = getPhotoBoothModeForDay(dayIndex, totalDays);
 
   const isLong = topic.level === 'long';
   return {
@@ -836,8 +838,8 @@ function hydrateTopic(
     greeting,
     greetingEditable: Boolean(topic.greetingEditable),
     hasLieMiniGame: Boolean(topic.hasLieMiniGame),
-    requiresReadingQuiz: dayIndex >= 2 && dayIndex <= 13,
-    photoBoothMode: getPhotoBoothModeForDay(dayIndex),
+    requiresReadingQuiz: dayIndex >= 2 && photoBoothMode !== 'duo',
+    photoBoothMode,
     chartTemplate: topic.chartTemplate ?? null,
     tips: topic.tips,
   };
@@ -880,8 +882,11 @@ export function getDraftPoolForClient(): ClientDraftTopic[] {
 export function buildDraftedSchedule(
   roomId: string,
   picksA: readonly string[],
-  picksB: readonly string[]
+  picksB: readonly string[],
+  middleCount = 12
 ): string[] {
+  const targetCount = Math.max(0, Math.min(12, Math.round(middleCount)));
+  if (targetCount === 0) return [];
   const validA = Array.from(new Set(picksA.filter((id) => POOL_BY_ID.has(id))));
   const validB = Array.from(new Set(picksB.filter((id) => POOL_BY_ID.has(id))));
   const setA = new Set(validA);
@@ -903,7 +908,7 @@ export function buildDraftedSchedule(
   const selected: string[] = [];
   const chosenSet = new Set<string>();
   const addId = (id: string) => {
-    if (selected.length >= 12 || chosenSet.has(id) || !POOL_BY_ID.has(id)) return;
+    if (selected.length >= targetCount || chosenSet.has(id) || !POOL_BY_ID.has(id)) return;
     chosenSet.add(id);
     selected.push(id);
   };
@@ -912,19 +917,19 @@ export function buildDraftedSchedule(
 
   // Alternate fairly between A's and B's solo picks
   const maxSolo = Math.max(onlyA.length, onlyB.length);
-  for (let i = 0; i < maxSolo && selected.length < 12; i++) {
+  for (let i = 0; i < maxSolo && selected.length < targetCount; i++) {
     if (i < onlyA.length) addId(onlyA[i]);
     if (i < onlyB.length) addId(onlyB[i]);
   }
 
-  // If fewer than 12 unique picks combined (e.g. high overlap), fill from unused pool
-  if (selected.length < 12) {
+  // If fewer than targetCount unique picks combined (e.g. high overlap), fill from unused pool
+  if (selected.length < targetCount) {
     const remaining = seededShuffle(
       POOL_TOPICS.filter((t) => !chosenSet.has(t.id)),
       `${roomId}:draft-fill`
     );
     // Prefer underrepresented formats & hidden tags
-    while (selected.length < 12 && remaining.length > 0) {
+    while (selected.length < targetCount && remaining.length > 0) {
       const formatCounts = new Map<TopicFormat, number>();
       const tagCounts = new Map<TopicTag, number>();
       for (const id of selected) {
@@ -979,33 +984,37 @@ export function getOpenPromptForDay(
   penfriendName?: string | null,
   startAtIso = DEFAULT_START_AT,
   roomId = 'night-post-default',
-  topicSchedule?: string[] | null
+  topicSchedule?: string[] | null,
+  totalDays = 14
 ): ClientPrompt | null {
-  if (dayIndex < 1 || dayIndex > 14) return null;
-  if (!isDayOpen(dayIndex, now, startAtIso)) {
+  const days = Math.max(1, Math.min(14, Math.round(totalDays || 14)));
+  if (dayIndex < 1 || dayIndex > days) return null;
+  if (!isDayOpen(dayIndex, now, startAtIso, days)) {
     return null;
   }
 
-  if (dayIndex === 1) {
-    return hydrateTopic(FIXED_DAY_1, 1, penfriendName, startAtIso);
+  // Final day of ANY preset (Day 14 for 14d, Day 10 for 10d, ..., Day 1 for 1d) is the Duo Photo Booth Finale!
+  if (dayIndex === days) {
+    return hydrateTopic(FIXED_DAY_14, dayIndex, penfriendName, startAtIso, days);
   }
-  if (dayIndex === 14) {
-    return hydrateTopic(FIXED_DAY_14, 14, penfriendName, startAtIso);
+  if (dayIndex === 1) {
+    return hydrateTopic(FIXED_DAY_1, 1, penfriendName, startAtIso, days);
   }
 
-  // Days 2–13: use the room's drafted topic_schedule if present
-  if (Array.isArray(topicSchedule) && topicSchedule.length === 12) {
+  const middleCount = Math.max(0, days - 2);
+  // Middle days 2..(days-1): use the room's drafted topic_schedule if present
+  if (Array.isArray(topicSchedule) && topicSchedule.length === middleCount && middleCount > 0) {
     const id = topicSchedule[dayIndex - 2];
     const drafted = id ? POOL_BY_ID.get(id) : undefined;
     if (drafted) {
-      return hydrateTopic(drafted, dayIndex, penfriendName, startAtIso);
+      return hydrateTopic(drafted, dayIndex, penfriendName, startAtIso, days);
     }
   }
 
   const schedule = buildRoomSchedule(roomId);
   const topic = schedule[dayIndex - 1];
   if (!topic) return null;
-  return hydrateTopic(topic, dayIndex, penfriendName, startAtIso);
+  return hydrateTopic(topic, dayIndex, penfriendName, startAtIso, days);
 }
 
 /**

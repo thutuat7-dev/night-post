@@ -282,6 +282,9 @@ export interface RoomStateResponse {
     code: string;
     startAt: string;
     unlockAt: string;
+    totalDays: number;
+    duoPhotoDay: number;
+    soloPhotoDays: number[];
   };
   me: {
     id: string;

@@ -200,3 +200,170 @@ export const DOOR_SHAPES: readonly DoorShapeSpec[] = [
 export function getDoorShape(dayIndex: number): DoorShapeSpec {
   return DOOR_SHAPES[Math.max(0, Math.min(DOOR_SHAPES.length - 1, dayIndex - 1))];
 }
+
+export interface AdaptiveHouseGrid {
+  columns: number;
+  rows: number;
+  rowHeightPx: number;
+  doors: DoorShapeSpec[];
+}
+
+type CellPlacement = { gridColumn: string; gridRow: string; shape: DoorShapeKind };
+
+/**
+ * Exact 100%-packed cottage window grids for ALL 10 late-start Christmas presets (1–10 days)
+ * plus 11–14 days so the Advent House NEVER has awkward empty holes regardless of start date!
+ */
+const PACKED_LAYOUTS: Record<number, { columns: number; rows: number; rowHeightPx: number; cells: CellPlacement[] }> = {
+  1: {
+    columns: 1,
+    rows: 1,
+    rowHeightPx: 210,
+    cells: [{ gridColumn: '1 / 2', gridRow: '1 / 2', shape: 'wide' }],
+  },
+  2: {
+    columns: 2,
+    rows: 1,
+    rowHeightPx: 195,
+    cells: [
+      { gridColumn: '1 / 2', gridRow: '1 / 2', shape: 'square' },
+      { gridColumn: '2 / 3', gridRow: '1 / 2', shape: 'square' },
+    ],
+  },
+  3: {
+    columns: 4,
+    rows: 2,
+    rowHeightPx: 132,
+    cells: [
+      { gridColumn: '1 / 3', gridRow: '1 / 2', shape: 'wide' },
+      { gridColumn: '3 / 5', gridRow: '1 / 2', shape: 'wide' },
+      { gridColumn: '1 / 5', gridRow: '2 / 3', shape: 'wide' },
+    ],
+  },
+  4: {
+    columns: 4,
+    rows: 2,
+    rowHeightPx: 134,
+    cells: [
+      { gridColumn: '1 / 3', gridRow: '1 / 2', shape: 'wide' },
+      { gridColumn: '3 / 5', gridRow: '1 / 2', shape: 'wide' },
+      { gridColumn: '1 / 3', gridRow: '2 / 3', shape: 'wide' },
+      { gridColumn: '3 / 5', gridRow: '2 / 3', shape: 'wide' },
+    ],
+  },
+  5: {
+    columns: 6,
+    rows: 2,
+    rowHeightPx: 132,
+    cells: [
+      { gridColumn: '1 / 3', gridRow: '1 / 2', shape: 'wide' },
+      { gridColumn: '3 / 5', gridRow: '1 / 2', shape: 'wide' },
+      { gridColumn: '5 / 7', gridRow: '1 / 2', shape: 'wide' },
+      { gridColumn: '1 / 4', gridRow: '2 / 3', shape: 'wide' },
+      { gridColumn: '4 / 7', gridRow: '2 / 3', shape: 'wide' },
+    ],
+  },
+  6: {
+    columns: 6,
+    rows: 2,
+    rowHeightPx: 132,
+    cells: [
+      { gridColumn: '1 / 3', gridRow: '1 / 2', shape: 'wide' },
+      { gridColumn: '3 / 5', gridRow: '1 / 2', shape: 'wide' },
+      { gridColumn: '5 / 7', gridRow: '1 / 2', shape: 'wide' },
+      { gridColumn: '1 / 3', gridRow: '2 / 3', shape: 'wide' },
+      { gridColumn: '3 / 5', gridRow: '2 / 3', shape: 'wide' },
+      { gridColumn: '5 / 7', gridRow: '2 / 3', shape: 'wide' },
+    ],
+  },
+  7: {
+    columns: 6,
+    rows: 2,
+    rowHeightPx: 130,
+    cells: [
+      { gridColumn: '1 / 3', gridRow: '1 / 2', shape: 'wide' },
+      { gridColumn: '3 / 5', gridRow: '1 / 2', shape: 'wide' },
+      { gridColumn: '5 / 7', gridRow: '1 / 2', shape: 'wide' },
+      { gridColumn: '1 / 2', gridRow: '2 / 3', shape: 'circle' },
+      { gridColumn: '2 / 4', gridRow: '2 / 3', shape: 'wide' },
+      { gridColumn: '4 / 5', gridRow: '2 / 3', shape: 'square' },
+      { gridColumn: '5 / 7', gridRow: '2 / 3', shape: 'wide' },
+    ],
+  },
+  8: {
+    columns: 6,
+    rows: 2,
+    rowHeightPx: 130,
+    cells: [
+      { gridColumn: '1 / 3', gridRow: '1 / 2', shape: 'wide' },
+      { gridColumn: '3 / 4', gridRow: '1 / 2', shape: 'square' },
+      { gridColumn: '4 / 6', gridRow: '1 / 2', shape: 'wide' },
+      { gridColumn: '6 / 7', gridRow: '1 / 2', shape: 'circle' },
+      { gridColumn: '1 / 2', gridRow: '2 / 3', shape: 'circle' },
+      { gridColumn: '2 / 4', gridRow: '2 / 3', shape: 'wide' },
+      { gridColumn: '4 / 5', gridRow: '2 / 3', shape: 'square' },
+      { gridColumn: '5 / 7', gridRow: '2 / 3', shape: 'wide' },
+    ],
+  },
+  9: {
+    columns: 6,
+    rows: 3,
+    rowHeightPx: 118,
+    cells: [
+      { gridColumn: '1 / 3', gridRow: '1 / 2', shape: 'wide' },
+      { gridColumn: '3 / 5', gridRow: '1 / 2', shape: 'wide' },
+      { gridColumn: '5 / 7', gridRow: '1 / 2', shape: 'wide' },
+      { gridColumn: '1 / 3', gridRow: '2 / 3', shape: 'wide' },
+      { gridColumn: '3 / 5', gridRow: '2 / 3', shape: 'wide' },
+      { gridColumn: '5 / 7', gridRow: '2 / 3', shape: 'wide' },
+      { gridColumn: '1 / 3', gridRow: '3 / 4', shape: 'wide' },
+      { gridColumn: '3 / 5', gridRow: '3 / 4', shape: 'wide' },
+      { gridColumn: '5 / 7', gridRow: '3 / 4', shape: 'wide' },
+    ],
+  },
+  10: {
+    columns: 6,
+    rows: 3,
+    rowHeightPx: 116,
+    cells: [
+      { gridColumn: '1 / 3', gridRow: '1 / 2', shape: 'wide' },
+      { gridColumn: '3 / 4', gridRow: '1 / 3', shape: 'tall' },
+      { gridColumn: '4 / 6', gridRow: '1 / 2', shape: 'wide' },
+      { gridColumn: '6 / 7', gridRow: '1 / 3', shape: 'tall' },
+      { gridColumn: '1 / 2', gridRow: '2 / 3', shape: 'circle' },
+      { gridColumn: '2 / 3', gridRow: '2 / 3', shape: 'square' },
+      { gridColumn: '4 / 6', gridRow: '2 / 3', shape: 'wide' },
+      { gridColumn: '1 / 3', gridRow: '3 / 4', shape: 'wide' },
+      { gridColumn: '3 / 5', gridRow: '3 / 4', shape: 'wide' },
+      { gridColumn: '5 / 7', gridRow: '3 / 4', shape: 'wide' },
+    ],
+  },
+};
+
+export function getHouseGridForTotalDays(totalDays: number): AdaptiveHouseGrid {
+  const n = Math.max(1, Math.min(14, Math.round(totalDays || 14)));
+  const custom = PACKED_LAYOUTS[n];
+  if (custom) {
+    return {
+      columns: custom.columns,
+      rows: custom.rows,
+      rowHeightPx: custom.rowHeightPx,
+      doors: custom.cells.map((cell, idx) => {
+        const base = DOOR_SHAPES[idx % DOOR_SHAPES.length];
+        return {
+          ...base,
+          dayIndex: idx + 1,
+          gridColumn: cell.gridColumn,
+          gridRow: cell.gridRow,
+          shape: cell.shape,
+        };
+      }),
+    };
+  }
+  return {
+    columns: 6,
+    rows: 4,
+    rowHeightPx: 110,
+    doors: DOOR_SHAPES.slice(0, n),
+  };
+}
