@@ -4,6 +4,7 @@ import path from 'path';
 import type {
   LetterRecord,
   MemberRecord,
+  PhotoboothDuoRecord,
   PickRecord,
   ReportRecord,
   RoomRecord,
@@ -16,6 +17,7 @@ import type {
   NightPostStore,
   SealLetterInput,
   UpsertDraftInput,
+  UpsertPhotoboothDuoInput,
 } from './types';
 
 interface LocalDbSchema {
@@ -24,6 +26,7 @@ interface LocalDbSchema {
   letters: LetterRecord[];
   picks: PickRecord[];
   reports: ReportRecord[];
+  photobooth_duos: PhotoboothDuoRecord[];
 }
 
 function getDataDir(): string {
@@ -39,7 +42,7 @@ function getDbFilePath(): string {
 function readDb(): LocalDbSchema {
   const filePath = getDbFilePath();
   if (!fs.existsSync(filePath)) {
-    return { rooms: [], members: [], letters: [], picks: [], reports: [] };
+    return { rooms: [], members: [], letters: [], picks: [], reports: [], photobooth_duos: [] };
   }
   try {
     const raw = fs.readFileSync(filePath, 'utf8');
@@ -50,9 +53,10 @@ function readDb(): LocalDbSchema {
       letters: parsed.letters || [],
       picks: parsed.picks || [],
       reports: parsed.reports || [],
+      photobooth_duos: parsed.photobooth_duos || [],
     };
   } catch {
-    return { rooms: [], members: [], letters: [], picks: [], reports: [] };
+    return { rooms: [], members: [], letters: [], picks: [], reports: [], photobooth_duos: [] };
   }
 }
 
@@ -486,6 +490,29 @@ export class LocalFileStore implements NightPostStore {
     };
     writeDb(db);
     return db.reports[idx];
+  }
+
+  async getPhotoboothDuoByRoom(roomId: string): Promise<PhotoboothDuoRecord | null> {
+    const db = readDb();
+    return db.photobooth_duos.find((p) => p.room_id === roomId) || null;
+  }
+
+  async upsertPhotoboothDuo(input: UpsertPhotoboothDuoInput): Promise<PhotoboothDuoRecord> {
+    const db = readDb();
+    const idx = db.photobooth_duos.findIndex((p) => p.room_id === input.room_id);
+    if (idx !== -1) {
+      const updated: PhotoboothDuoRecord = { ...db.photobooth_duos[idx], ...input };
+      db.photobooth_duos[idx] = updated;
+      writeDb(db);
+      return updated;
+    }
+    const created: PhotoboothDuoRecord = {
+      id: crypto.randomUUID(),
+      ...input,
+    };
+    db.photobooth_duos.push(created);
+    writeDb(db);
+    return created;
   }
 
   async getPublicStats() {

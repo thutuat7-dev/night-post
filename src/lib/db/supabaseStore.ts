@@ -2,6 +2,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type {
   LetterRecord,
   MemberRecord,
+  PhotoboothDuoRecord,
   PickRecord,
   ReportRecord,
   RoomRecord,
@@ -14,6 +15,7 @@ import type {
   NightPostStore,
   SealLetterInput,
   UpsertDraftInput,
+  UpsertPhotoboothDuoInput,
 } from './types';
 
 function coerceNumber(val: unknown): number {
@@ -385,6 +387,26 @@ export class SupabaseStore implements NightPostStore {
       .single();
     if (error) throw new Error(error.message);
     return normalizeReport(data as Record<string, unknown>);
+  }
+
+  async getPhotoboothDuoByRoom(roomId: string): Promise<PhotoboothDuoRecord | null> {
+    const { data, error } = await this.client
+      .from('photobooth_duos')
+      .select('*')
+      .eq('room_id', roomId)
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    return (data as PhotoboothDuoRecord) || null;
+  }
+
+  async upsertPhotoboothDuo(input: UpsertPhotoboothDuoInput): Promise<PhotoboothDuoRecord> {
+    const { data, error } = await this.client
+      .from('photobooth_duos')
+      .upsert(input, { onConflict: 'room_id' })
+      .select()
+      .single();
+    if (error) throw new Error(error.message);
+    return data as PhotoboothDuoRecord;
   }
 
   async getPublicStats() {

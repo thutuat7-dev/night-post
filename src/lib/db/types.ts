@@ -1,6 +1,7 @@
 import type {
   LetterRecord,
   MemberRecord,
+  PhotoboothDuoRecord,
   PickRecord,
   ReportRecord,
   RoomRecord,
@@ -41,11 +42,27 @@ export interface UpsertDraftInput {
 export interface SealLetterInput extends UpsertDraftInput {
   stamp_path: string;
   thumb_path: string;
-  secret_hash: string;
-  secret_plain: string;
-  secret_len: number;
-  hint_first: string;
+  secret_hash: string | null;
+  secret_plain: string | null;
+  secret_len: number | null;
+  hint_first: string | null;
   sealed_at: string;
+}
+
+export interface UpsertPhotoboothDuoInput {
+  room_id: string;
+  host_id: string;
+  guest_id: string | null;
+  filter_style: PhotoboothDuoRecord['filter_style'];
+  paper_style: PhotoboothDuoRecord['paper_style'];
+  host_frames: string[];
+  guest_frames: string[] | null;
+  stickers: PhotoboothDuoRecord['stickers'];
+  final_strip_path: string | null;
+  final_thumb_path: string | null;
+  status: 'waiting_partner' | 'complete';
+  host_completed_at: string;
+  completed_at: string | null;
 }
 
 export interface CreatePickInput {
@@ -117,6 +134,10 @@ export interface NightPostStore {
   listReportsByRoom(roomId: string): Promise<ReportRecord[]>;
   createReport(input: CreateReportInput): Promise<ReportRecord>;
   setReportThanks(reportId: string, thanksText: string, thanksAt: string): Promise<ReportRecord>;
+
+  // Two-person Split-Half Photo Booth (Day 14)
+  getPhotoboothDuoByRoom(roomId: string): Promise<PhotoboothDuoRecord | null>;
+  upsertPhotoboothDuo(input: UpsertPhotoboothDuoInput): Promise<PhotoboothDuoRecord>;
 
   // Anonymous aggregate stats
   getPublicStats(): Promise<{

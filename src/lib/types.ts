@@ -14,6 +14,39 @@ export type LengthLevel = 'short' | 'long';
 
 export type TopicFormat = 'letter' | 'chart' | 'task2' | 'diary';
 
+export type PhotoBoothMode = 'none' | 'solo' | 'duo';
+
+export type PhotoboothFilterStyle = 'bw' | 'warm' | 'vintage' | 'color';
+
+export type PhotoboothPaperStyle = 'cream' | 'berry' | 'pine' | 'midnight';
+
+export interface PhotoboothStickerPlacement {
+  id: string;
+  stickerId: string;
+  /** Normalized position 0..1 relative to the full strip width/height */
+  x: number;
+  y: number;
+  scale: number;
+  rotation: number; // degrees
+}
+
+export interface PhotoboothDuoRecord {
+  id: string;
+  room_id: string;
+  host_id: string;
+  guest_id: string | null;
+  filter_style: PhotoboothFilterStyle;
+  paper_style: PhotoboothPaperStyle;
+  host_frames: string[]; // 4 storage paths
+  guest_frames: string[] | null; // 4 storage paths
+  stickers: PhotoboothStickerPlacement[];
+  final_strip_path: string | null;
+  final_thumb_path: string | null;
+  status: 'waiting_partner' | 'complete';
+  host_completed_at: string;
+  completed_at: string | null;
+}
+
 export type TopicHeading = 'WRITING TASK 1' | 'WRITING TASK 2' | 'DIARY ENTRY';
 
 export interface ClientDraftTopic {
@@ -168,6 +201,7 @@ export interface ClientPrompt {
   greetingEditable: boolean;
   hasLieMiniGame: boolean;
   requiresReadingQuiz: boolean;
+  photoBoothMode: PhotoBoothMode;
   chartTemplate: ChartTemplate | null;
   tips: TopicTips;
 }

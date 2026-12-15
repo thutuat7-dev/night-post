@@ -17,13 +17,16 @@ function getLocalStampsDir(): string {
 }
 
 export function decodePngDataUrl(dataUrl: string): Buffer | null {
-  const match = dataUrl.match(/^data:image\/(png|webp);base64,([A-Za-z0-9+/=\s]+)$/);
+  const match = dataUrl.match(/^data:image\/(png|webp|jpeg|jpg);base64,([A-Za-z0-9+/=\s]+)$/);
   if (!match) return null;
   const buf = Buffer.from(match[2].replace(/\s/g, ''), 'base64');
-  // Validate PNG (89 50 4E 47) or RIFF/WEBP (52 49 46 46) magic header
   if (buf.length < 24) return null;
+  // Validate PNG (89 50 4E 47), RIFF/WEBP (52 49 46 46), or JPEG (FF D8 FF)
   const magic = buf.readUInt32BE(0);
-  if (magic !== 0x89504e47 && magic !== 0x52494646) {
+  const isPng = magic === 0x89504e47;
+  const isWebp = magic === 0x52494646;
+  const isJpeg = (magic >>> 8) === 0xffd8ff;
+  if (!isPng && !isWebp && !isJpeg) {
     return null;
   }
   // Cap raw upload size at 8MB
@@ -31,6 +34,40 @@ export function decodePngDataUrl(dataUrl: string): Buffer | null {
     return null;
   }
   return buf;
+}
+
+/**
+ * Compresses any photo booth frame or strip into lightweight WebP inside private Storage.
+ */
+export async function savePhotoboothWebp(
+  roomId: string,
+  subPath: string,
+  rawBuffer: Buffer,
+  maxW = 900,
+  maxH = 1800,
+  quality = 82
+): Promise<string> {
+  const storagePath = `${roomId}/photobooth/${subPath}.webp`;
+  const webpBuf = await sharp(rawBuffer)
+    .resize(maxW, maxH, { fit: 'inside', withoutEnlargement: true })
+    .webp({ quality, effort: 4 })
+    .toBuffer();
+
+  const supa = getSupabaseStoreIfEnabled();
+  if (supa) {
+    const { error } = await supa
+      .getClient()
+      .storage.from(BUCKET)
+      .upload(storagePath, webpBuf, { contentType: 'image/webp', upsert: true });
+    if (error) throw new Error(`Failed to upload photobooth image: ${error.message}`);
+  } else {
+    const baseDir = getLocalStampsDir();
+    const fullFile = path.join(baseDir, storagePath);
+    fs.mkdirSync(path.dirname(fullFile), { recursive: true });
+    fs.writeFileSync(fullFile, webpBuf);
+  }
+
+  return storagePath;
 }
 
 /**

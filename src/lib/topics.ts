@@ -5,6 +5,7 @@ import {
   LONG_TIMER_MINUTES,
   SHORT_MIN_WORDS,
   SHORT_TIMER_MINUTES,
+  getPhotoBoothModeForDay,
 } from './config';
 import { formatDayDateFromStart, isDayOpen } from './time';
 import type {
@@ -835,7 +836,8 @@ function hydrateTopic(
     greeting,
     greetingEditable: Boolean(topic.greetingEditable),
     hasLieMiniGame: Boolean(topic.hasLieMiniGame),
-    requiresReadingQuiz: dayIndex >= 2 && dayIndex <= 14,
+    requiresReadingQuiz: dayIndex >= 2 && dayIndex <= 13,
+    photoBoothMode: getPhotoBoothModeForDay(dayIndex),
     chartTemplate: topic.chartTemplate ?? null,
     tips: topic.tips,
   };
