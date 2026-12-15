@@ -296,6 +296,115 @@ export async function renderPhotoStripCanvas(opts: RenderStripOptions): Promise<
   return canvas;
 }
 
+export interface RenderSinglePolaroidOptions {
+  photoSrc: string;
+  doodleCanvas?: HTMLCanvasElement | null;
+  paperStyle: PhotoboothPaperStyle;
+  stickers: PhotoboothStickerPlacement[];
+  caption: string;
+  dateLabel: string;
+}
+
+export const POLAROID_WIDTH = 720;
+export const POLAROID_HEIGHT = 900;
+export const POLAROID_PHOTO_RECT = { x: 52, y: 52, w: 616, h: 656 };
+
+/**
+ * Composites a single 4:5 Polaroid photo (Days 5 & 10) with:
+ * - Vintage torn/rounded paper border in the chosen paper palette
+ * - Developed single photo inside the Polaroid window
+ * - Freehand crayon/marker/sparkle doodles drawn directly on BOTH the face & border
+ * - Placed holiday stickers + handwritten bottom caption & date
+ */
+export async function renderSinglePolaroidCanvas(
+  opts: RenderSinglePolaroidOptions
+): Promise<HTMLCanvasElement> {
+  const W = POLAROID_WIDTH;
+  const H = POLAROID_HEIGHT;
+  const { x: px, y: py, w: pw, h: ph } = POLAROID_PHOTO_RECT;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d')!;
+
+  const palette = PAPER_PALETTES[opts.paperStyle] || PAPER_PALETTES.cream;
+
+  // Paper card silhouette with slight organic deckle edge
+  ctx.save();
+  drawTornEdgeClip(ctx, W, H, 73);
+  ctx.clip();
+
+  ctx.fillStyle = palette.bg;
+  ctx.fillRect(0, 0, W, H);
+
+  // Subtle paper fiber speckles
+  let s = 2026;
+  const rand = () => {
+    s = (s * 48271) % 2147483647;
+    return (s - 1) / 2147483646;
+  };
+  for (let i = 0; i < 900; i++) {
+    ctx.fillStyle = i % 3 === 0 ? 'rgba(255,255,255,0.22)' : 'rgba(42,32,24,0.06)';
+    ctx.fillRect(rand() * W, rand() * H, 1.6, 1.6);
+  }
+
+  // Photo window
+  ctx.fillStyle = '#181614';
+  ctx.fillRect(px, py, pw, ph);
+  try {
+    const img = await loadImage(opts.photoSrc);
+    ctx.drawImage(img, px, py, pw, ph);
+  } catch {
+    // fallback dark frame
+  }
+
+  // Thin crisp inset frame around photo
+  ctx.strokeStyle = 'rgba(22, 20, 18, 0.2)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(px, py, pw, ph);
+
+  // Polaroid bottom chin caption + date
+  const footerCenterY = py + ph + (H - (py + ph)) * 0.44;
+  ctx.fillStyle = palette.ink;
+  ctx.font = '700 32px Georgia, serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(opts.caption || 'NIGHT POST · PHOTO', W * 0.5, footerCenterY);
+
+  ctx.fillStyle = palette.muted;
+  ctx.font = '600 20px monospace';
+  ctx.fillText(`★  ${opts.dateLabel}  ★`, W * 0.5, footerCenterY + 42);
+
+  // Freehand doodle layer (drawn across face & Polaroid frame border!)
+  if (opts.doodleCanvas) {
+    ctx.drawImage(opts.doodleCanvas, 0, 0, W, H);
+  }
+
+  // Placed holiday stickers
+  for (const st of opts.stickers) {
+    const def = STICKER_BY_ID.get(st.stickerId);
+    if (!def) continue;
+    try {
+      const img = await loadImage(stickerToDataUrl(def.svg));
+      const size = 122 * (st.scale || 1);
+      ctx.save();
+      ctx.translate(st.x * W, st.y * H);
+      ctx.rotate(((st.rotation || 0) * Math.PI) / 180);
+      ctx.shadowColor = 'rgba(22, 16, 12, 0.24)';
+      ctx.shadowBlur = 9;
+      ctx.shadowOffsetY = 3;
+      ctx.drawImage(img, -size / 2, -size / 2, size, size);
+      ctx.restore();
+    } catch {
+      // ignore
+    }
+  }
+
+  ctx.restore();
+  return canvas;
+}
+
 /**
  * Exports a 1080×1920 (9:16 story) keepsake card PNG inspired by `other half`.
  */
