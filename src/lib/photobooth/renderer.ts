@@ -296,25 +296,298 @@ export async function renderPhotoStripCanvas(opts: RenderStripOptions): Promise<
   return canvas;
 }
 
+export type PolaroidFrameTheme = 'classic' | 'lights' | 'candy' | 'holly' | 'ginger';
+
+export const POLAROID_FRAME_THEMES: Array<{
+  id: PolaroidFrameTheme;
+  label: string;
+  swatch: string;
+  ink: string;
+  muted: string;
+}> = [
+  { id: 'classic', label: 'Cream', swatch: '#F7F3EA', ink: '#2B231D', muted: '#7A6C60' },
+  { id: 'lights', label: 'Lights', swatch: '#FAF2DF', ink: '#2B231D', muted: '#7E6A52' },
+  { id: 'candy', label: 'Candy', swatch: '#C83B37', ink: '#2B231D', muted: '#8E2B29' },
+  { id: 'holly', label: 'Holly', swatch: '#294E3B', ink: '#FDF8EE', muted: '#CBE0D3' },
+  { id: 'ginger', label: 'Ginger', swatch: '#C68853', ink: '#FFF9F0', muted: '#F6E1C8' },
+];
+
 export interface RenderSinglePolaroidOptions {
   photoSrc: string;
   doodleCanvas?: HTMLCanvasElement | null;
-  paperStyle: PhotoboothPaperStyle;
-  stickers: PhotoboothStickerPlacement[];
-  caption: string;
+  frameTheme?: PolaroidFrameTheme;
+  paperStyle?: PhotoboothPaperStyle;
+  stickers?: PhotoboothStickerPlacement[];
+  caption?: string;
   dateLabel: string;
 }
 
 export const POLAROID_WIDTH = 720;
 export const POLAROID_HEIGHT = 900;
-export const POLAROID_PHOTO_RECT = { x: 52, y: 52, w: 616, h: 656 };
+export const POLAROID_PHOTO_RECT = { x: 56, y: 64, w: 608, h: 652 };
+
+function drawTinyStar(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, color: string) {
+  ctx.save();
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  for (let i = 0; i < 8; i++) {
+    const a = (i * Math.PI) / 4;
+    const rad = i % 2 === 0 ? r : r * 0.34;
+    const x = cx + Math.cos(a) * rad;
+    const y = cy + Math.sin(a) * rad;
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawTinyHeart(ctx: CanvasRenderingContext2D, cx: number, cy: number, s: number, color: string) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(0, s * 0.55);
+  ctx.bezierCurveTo(-s * 1.1, -s * 0.15, -s * 0.65, -s * 1.05, 0, -s * 0.35);
+  ctx.bezierCurveTo(s * 0.65, -s * 1.05, s * 1.1, -s * 0.15, 0, s * 0.55);
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawHollyCluster(ctx: CanvasRenderingContext2D, cx: number, cy: number, scale: number, angle: number) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(angle);
+  ctx.scale(scale, scale);
+
+  // Two cozy holly leaves
+  const drawLeaf = (rot: number) => {
+    ctx.save();
+    ctx.rotate(rot);
+    ctx.fillStyle = '#3F7D58';
+    ctx.strokeStyle = '#1B3828';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.quadraticCurveTo(18, -14, 38, -4);
+    ctx.quadraticCurveTo(28, 4, 36, 12);
+    ctx.quadraticCurveTo(14, 14, 0, 0);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  };
+  drawLeaf(-0.45);
+  drawLeaf(2.55);
+
+  // Three red berries
+  const berries = [
+    [-6, 3],
+    [6, 3],
+    [0, -6],
+  ];
+  for (const [bx, by] of berries) {
+    ctx.fillStyle = '#D93B36';
+    ctx.beginPath();
+    ctx.arc(bx, by, 6.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.55)';
+    ctx.beginPath();
+    ctx.arc(bx - 2, by - 2, 1.8, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawSnowflake(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, color: string) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 2;
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 6; i++) {
+    ctx.rotate(Math.PI / 3);
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(0, -r);
+    ctx.moveTo(0, -r * 0.55);
+    ctx.lineTo(r * 0.28, -r * 0.78);
+    ctx.moveTo(0, -r * 0.55);
+    ctx.lineTo(-r * 0.28, -r * 0.78);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/**
+ * Draws the cute Christmas Polaroid border onto any 720×900 canvas
+ * (shared between live preview and final PNG export so they match 100%!).
+ */
+export function drawPolaroidFrameBase(
+  ctx: CanvasRenderingContext2D,
+  W: number,
+  H: number,
+  theme: PolaroidFrameTheme
+): void {
+  const { x: px, y: py, w: pw, h: ph } = POLAROID_PHOTO_RECT;
+  ctx.clearRect(0, 0, W, H);
+
+  if (theme === 'candy') {
+    // Candy-cane striped outer border + warm cream inner card
+    ctx.fillStyle = '#FAF5EC';
+    ctx.fillRect(0, 0, W, H);
+    ctx.save();
+    ctx.strokeStyle = '#D23B36';
+    ctx.lineWidth = 20;
+    for (let d = -H; d < W + H; d += 44) {
+      ctx.beginPath();
+      ctx.moveTo(d, 0);
+      ctx.lineTo(d + H, H);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // Inner clean cream mat
+    const rim = 22;
+    ctx.fillStyle = '#FAF6EE';
+    ctx.beginPath();
+    ctx.roundRect(rim, rim, W - rim * 2, H - rim * 2, 12);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(210, 59, 54, 0.28)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Cute red hearts on bottom corners
+    drawTinyHeart(ctx, 74, H - 72, 13, '#D23B36');
+    drawTinyHeart(ctx, W - 74, H - 72, 13, '#D23B36');
+    drawTinyStar(ctx, 108, H - 64, 7, '#E8B84A');
+    drawTinyStar(ctx, W - 108, H - 64, 7, '#E8B84A');
+  } else if (theme === 'holly') {
+    ctx.fillStyle = '#294E3B';
+    ctx.fillRect(0, 0, W, H);
+
+    // Subtle snow speckles around the border
+    const flakes = [
+      [30, 140, 10],
+      [690, 210, 11],
+      [28, 520, 9],
+      [692, 560, 10],
+      [140, 32, 9],
+      [560, 30, 10],
+      [115, H - 74, 12],
+      [W - 115, H - 74, 12],
+    ];
+    for (const [fx, fy, fr] of flakes) {
+      drawSnowflake(ctx, fx, fy, fr, 'rgba(253, 248, 238, 0.55)');
+    }
+    // Delicate inner gold hairline
+    ctx.strokeStyle = 'rgba(244, 207, 103, 0.55)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(18, 18, W - 36, H - 36);
+
+    // Holly clusters in opposite corners
+    drawHollyCluster(ctx, 58, 52, 1.05, -0.2);
+    drawHollyCluster(ctx, W - 58, H - 56, 1.05, 0.25);
+    drawTinyStar(ctx, W - 52, 42, 9, '#F4CF67');
+    drawTinyStar(ctx, 52, H - 52, 9, '#F4CF67');
+  } else if (theme === 'ginger') {
+    // Cozy gingerbread cookie border with scalloped white royal icing!
+    ctx.fillStyle = '#C68853';
+    ctx.fillRect(0, 0, W, H);
+
+    // Royal icing wavy piping along all 4 edges
+    ctx.save();
+    ctx.strokeStyle = '#FFF9F0';
+    ctx.lineWidth = 6.5;
+    ctx.lineCap = 'round';
+    ctx.setLineDash([14, 14]);
+    ctx.strokeRect(20, 20, W - 40, H - 40);
+    ctx.restore();
+
+    // Inner icing corner dots & sugar hearts
+    const corners = [
+      [34, 34],
+      [W - 34, 34],
+      [34, H - 34],
+      [W - 34, H - 34],
+    ];
+    for (const [cx, cy] of corners) {
+      drawTinyHeart(ctx, cx, cy, 10, '#D9433E');
+    }
+    drawTinyStar(ctx, 118, H - 78, 9, '#FFF9F0');
+    drawTinyStar(ctx, W - 118, H - 78, 9, '#FFF9F0');
+    drawTinyHeart(ctx, 82, H - 72, 10, '#2F6A4A');
+    drawTinyHeart(ctx, W - 82, H - 72, 10, '#2F6A4A');
+  } else if (theme === 'lights') {
+    // Warm cream card with swooping Christmas fairy-light wire along top & bottom!
+    ctx.fillStyle = '#FAF2DF';
+    ctx.fillRect(0, 0, W, H);
+
+    const drawLightGarland = (yBase: number, sag: number) => {
+      ctx.save();
+      ctx.strokeStyle = '#3B5241';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.moveTo(16, yBase);
+      ctx.quadraticCurveTo(W * 0.25, yBase + sag, W * 0.5, yBase + 4);
+      ctx.quadraticCurveTo(W * 0.75, yBase + sag, W - 16, yBase);
+      ctx.stroke();
+
+      const colors = ['#E45046', '#F4C44E', '#3E8A61', '#65B5E8', '#E45046', '#F4C44E', '#3E8A61', '#E45046', '#F4C44E'];
+      for (let i = 0; i < colors.length; i++) {
+        const t = (i + 0.6) / (colors.length + 0.2);
+        const bx = 16 + t * (W - 32);
+        const halfT = t < 0.5 ? t * 2 : (t - 0.5) * 2;
+        const by = yBase + 4 * halfT * (1 - halfT) * (sag * 0.65) + 8;
+
+        // Warm glow halo
+        const g = ctx.createRadialGradient(bx, by + 4, 1, bx, by + 4, 18);
+        g.addColorStop(0, `${colors[i]}88`);
+        g.addColorStop(1, `${colors[i]}00`);
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(bx, by + 4, 18, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Bulb cap & bulb
+        ctx.fillStyle = '#3B5241';
+        ctx.fillRect(bx - 3, by - 4, 6, 4);
+        ctx.fillStyle = colors[i];
+        ctx.beginPath();
+        ctx.ellipse(bx, by + 5, 5.5, 8, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    };
+
+    drawLightGarland(22, 24);
+    drawLightGarland(H - 36, 20);
+    drawTinyStar(ctx, 28, 360, 8, '#E8B84A');
+    drawTinyStar(ctx, W - 28, 410, 8, '#E8B84A');
+  } else {
+    // Classic warm cream Polaroid with subtle stitched margin
+    ctx.fillStyle = '#F7F3EA';
+    ctx.fillRect(0, 0, W, H);
+    ctx.save();
+    ctx.strokeStyle = 'rgba(143, 114, 88, 0.28)';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([8, 8]);
+    ctx.strokeRect(20, 20, W - 40, H - 40);
+    ctx.restore();
+  }
+
+  // Subtle photo frame bezel
+  ctx.strokeStyle = 'rgba(22, 20, 18, 0.22)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(px - 1, py - 1, pw + 2, ph + 2);
+}
 
 /**
  * Composites a single 4:5 Polaroid photo (Days 5 & 10) with:
- * - Vintage torn/rounded paper border in the chosen paper palette
+ * - Hand-drawn Christmas frame border (Cream / Lights / Candy / Holly / Ginger)
  * - Developed single photo inside the Polaroid window
- * - Freehand crayon/marker/sparkle doodles drawn directly on BOTH the face & border
- * - Placed holiday stickers + handwritten bottom caption & date
+ * - Freehand pen doodles drawn directly on BOTH the face & border
+ * - Minimal date inscription in the bottom Polaroid chin
  */
 export async function renderSinglePolaroidCanvas(
   opts: RenderSinglePolaroidOptions
@@ -322,34 +595,33 @@ export async function renderSinglePolaroidCanvas(
   const W = POLAROID_WIDTH;
   const H = POLAROID_HEIGHT;
   const { x: px, y: py, w: pw, h: ph } = POLAROID_PHOTO_RECT;
+  const theme: PolaroidFrameTheme = opts.frameTheme || 'classic';
+  const themeMeta = POLAROID_FRAME_THEMES.find((t) => t.id === theme) || POLAROID_FRAME_THEMES[0];
 
   const canvas = document.createElement('canvas');
   canvas.width = W;
   canvas.height = H;
   const ctx = canvas.getContext('2d')!;
 
-  const palette = PAPER_PALETTES[opts.paperStyle] || PAPER_PALETTES.cream;
-
-  // Paper card silhouette with slight organic deckle edge
   ctx.save();
   drawTornEdgeClip(ctx, W, H, 73);
   ctx.clip();
 
-  ctx.fillStyle = palette.bg;
-  ctx.fillRect(0, 0, W, H);
+  // 1. Decorative Christmas Polaroid border
+  drawPolaroidFrameBase(ctx, W, H, theme);
 
-  // Subtle paper fiber speckles
+  // 2. Subtle paper fiber speckles
   let s = 2026;
   const rand = () => {
     s = (s * 48271) % 2147483647;
     return (s - 1) / 2147483646;
   };
-  for (let i = 0; i < 900; i++) {
-    ctx.fillStyle = i % 3 === 0 ? 'rgba(255,255,255,0.22)' : 'rgba(42,32,24,0.06)';
-    ctx.fillRect(rand() * W, rand() * H, 1.6, 1.6);
+  for (let i = 0; i < 650; i++) {
+    ctx.fillStyle = i % 3 === 0 ? 'rgba(255,255,255,0.16)' : 'rgba(42,32,24,0.04)';
+    ctx.fillRect(rand() * W, rand() * H, 1.5, 1.5);
   }
 
-  // Photo window
+  // 3. Developed photo
   ctx.fillStyle = '#181614';
   ctx.fillRect(px, py, pw, ph);
   try {
@@ -358,47 +630,27 @@ export async function renderSinglePolaroidCanvas(
   } catch {
     // fallback dark frame
   }
-
-  // Thin crisp inset frame around photo
   ctx.strokeStyle = 'rgba(22, 20, 18, 0.2)';
   ctx.lineWidth = 2;
   ctx.strokeRect(px, py, pw, ph);
 
-  // Polaroid bottom chin caption + date
+  // 4. Minimal bottom inscription
   const footerCenterY = py + ph + (H - (py + ph)) * 0.44;
-  ctx.fillStyle = palette.ink;
-  ctx.font = '700 32px Georgia, serif';
+  ctx.fillStyle = themeMeta.ink;
+  ctx.font = '700 28px Georgia, serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(opts.caption || 'NIGHT POST · PHOTO', W * 0.5, footerCenterY);
+  ctx.fillText(opts.caption || opts.dateLabel, W * 0.5, footerCenterY);
 
-  ctx.fillStyle = palette.muted;
-  ctx.font = '600 20px monospace';
-  ctx.fillText(`★  ${opts.dateLabel}  ★`, W * 0.5, footerCenterY + 42);
-
-  // Freehand doodle layer (drawn across face & Polaroid frame border!)
-  if (opts.doodleCanvas) {
-    ctx.drawImage(opts.doodleCanvas, 0, 0, W, H);
+  if (opts.caption) {
+    ctx.fillStyle = themeMeta.muted;
+    ctx.font = '600 18px monospace';
+    ctx.fillText(opts.dateLabel, W * 0.5, footerCenterY + 34);
   }
 
-  // Placed holiday stickers
-  for (const st of opts.stickers) {
-    const def = STICKER_BY_ID.get(st.stickerId);
-    if (!def) continue;
-    try {
-      const img = await loadImage(stickerToDataUrl(def.svg));
-      const size = 122 * (st.scale || 1);
-      ctx.save();
-      ctx.translate(st.x * W, st.y * H);
-      ctx.rotate(((st.rotation || 0) * Math.PI) / 180);
-      ctx.shadowColor = 'rgba(22, 16, 12, 0.24)';
-      ctx.shadowBlur = 9;
-      ctx.shadowOffsetY = 3;
-      ctx.drawImage(img, -size / 2, -size / 2, size, size);
-      ctx.restore();
-    } catch {
-      // ignore
-    }
+  // 5. Freehand drawing layer (drawn across face & Polaroid border!)
+  if (opts.doodleCanvas) {
+    ctx.drawImage(opts.doodleCanvas, 0, 0, W, H);
   }
 
   ctx.restore();
