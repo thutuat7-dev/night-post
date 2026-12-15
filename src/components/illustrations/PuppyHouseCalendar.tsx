@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { getPhotoBoothModeForDay } from '@/lib/config';
-import { DOOR_SHAPES, type DoorShapeSpec } from '@/lib/doorShapes';
+import { getHouseGridForTotalDays, type DoorShapeSpec } from '@/lib/doorShapes';
 import type { DaySummary, StringColor } from '@/lib/types';
 
 interface PuppyHouseCalendarProps {
@@ -362,20 +362,24 @@ export function PuppyHouseCalendar({
           zIndex: 2,
         }}
       >
+        {(() => {
+          const totalDays = days.length || 14;
+          const houseGrid = getHouseGridForTotalDays(totalDays);
+          return (
         <div
           className="packed-advent-grid"
           style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(6, minmax(0, 1fr))',
-            gridTemplateRows: 'repeat(4, 110px)',
+            gridTemplateColumns: `repeat(${houseGrid.columns}, minmax(0, 1fr))`,
+            gridTemplateRows: `repeat(${houseGrid.rows}, ${houseGrid.rowHeightPx}px)`,
             gap: 10,
           }}
         >
           {days.map((day, idx) => {
-            const spec = DOOR_SHAPES[idx] || DOOR_SHAPES[0];
+            const spec = houseGrid.doors[idx] || houseGrid.doors[0];
             const isPhase2 = phase === 'opening';
             const dayNum = String(day.dayIndex).padStart(2, '0');
-            const photoBoothMode = getPhotoBoothModeForDay(day.dayIndex);
+            const photoBoothMode = getPhotoBoothModeForDay(day.dayIndex, totalDays);
             const isDuoPhotoDay = photoBoothMode === 'duo';
             const isSoloPhotoDay = photoBoothMode === 'solo';
             const isCircle = spec.shape === 'circle';
@@ -712,6 +716,8 @@ export function PuppyHouseCalendar({
             );
           })}
         </div>
+          );
+        })()}
       </div>
 
       {/* Soft crayon snowdrift hugging the base of the cottage */}

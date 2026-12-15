@@ -953,4 +953,77 @@ describe('Night Post server locking & API rules', () => {
     );
     expect(badDuoPick.status).toBe(400);
   });
+
+  it('supports all 10 adaptive Christmas countdown presets (10d down to 1d) for late joiners', async () => {
+    // 1) Dec 15 -> auto-matches 10-day countdown (Dec 15 -> Dec 25), Solo Polaroid on Days 4 & 7, Duo on Day 10
+    setDevSimulatedTime('2026-12-15T10:00:00+07:00');
+    const r10 = await createRoom(
+      new Request('http://localhost/api/rooms', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          displayName: 'An',
+          pin: '1111',
+          stringColor: 'brick_red',
+          scheduleMode: 'christmas_auto',
+        }),
+      })
+    );
+    expect(r10.status).toBe(201);
+    const c10 = extractCookie(r10);
+    const s10 = await (await getState(new Request('http://localhost/api/state', { headers: { cookie: c10 } }))).json();
+    expect(s10.room.totalDays).toBe(10);
+    expect(s10.room.duoPhotoDay).toBe(10);
+    expect(s10.room.soloPhotoDays).toEqual([4, 7]);
+    expect(s10.days).toHaveLength(10);
+    expect(s10.days[0].dateLabel).toBe('Dec 15');
+    expect(s10.days[9].dateLabel).toBe('Dec 24');
+    expect(s10.topicDraft.needsDraft).toBe(true);
+    expect(s10.topicDraft.requiredCount).toBe(6);
+
+    // 2) Late joiner on Dec 23 (2 days left) -> 2-day preset skips Topic Draft cleanly!
+    setDevSimulatedTime('2026-12-23T15:00:00+07:00');
+    const r2 = await createRoom(
+      new Request('http://localhost/api/rooms', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          displayName: 'Binh',
+          pin: '2222',
+          stringColor: 'pine_green',
+          scheduleMode: 'christmas_auto',
+        }),
+      })
+    );
+    expect(r2.status).toBe(201);
+    const c2 = extractCookie(r2);
+    const s2 = await (await getState(new Request('http://localhost/api/state', { headers: { cookie: c2 } }))).json();
+    expect(s2.room.totalDays).toBe(2);
+    expect(s2.room.duoPhotoDay).toBe(2);
+    expect(s2.days).toHaveLength(2);
+    expect(s2.topicDraft.needsDraft).toBe(false);
+
+    // 3) Christmas Eve joiner on Dec 24 (1 day left) -> 1-day Christmas Eve Duo Booth special!
+    setDevSimulatedTime('2026-12-24T12:00:00+07:00');
+    const r1 = await createRoom(
+      new Request('http://localhost/api/rooms', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          displayName: 'Chi',
+          pin: '3333',
+          stringColor: 'brick_red',
+          scheduleMode: 'christmas_auto',
+        }),
+      })
+    );
+    expect(r1.status).toBe(201);
+    const c1 = extractCookie(r1);
+    const s1 = await (await getState(new Request('http://localhost/api/state', { headers: { cookie: c1 } }))).json();
+    expect(s1.room.totalDays).toBe(1);
+    expect(s1.room.duoPhotoDay).toBe(1);
+    expect(s1.topicDraft.needsDraft).toBe(false);
+    const duoDay1 = await getDuoPhotoBooth(new Request('http://localhost/api/photobooth/duo', { headers: { cookie: c1 } }));
+    expect(duoDay1.status).toBe(200);
+  });
 });

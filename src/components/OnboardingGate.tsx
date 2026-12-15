@@ -1,6 +1,12 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  CHRISTMAS_JOURNEY_PRESETS,
+  CLASSIC_14_DAY_PRESET,
+  getJourneyPreset,
+} from '@/lib/journeyPresets';
+import { getRecommendedChristmasPresetDays } from '@/lib/time';
 import type { StringColor } from '@/lib/types';
 import { PuppyMascot } from './illustrations/PuppyMascot';
 
@@ -32,7 +38,8 @@ export function OnboardingGate({
   const [displayName, setDisplayName] = useState('');
   const [pin, setPin] = useState('');
   const [stringColor, setStringColor] = useState<StringColor>('brick_red');
-  const [scheduleMode, setScheduleMode] = useState<'today' | 'christmas'>('today');
+  const autoMatch = useMemo(() => getRecommendedChristmasPresetDays(new Date()), []);
+  const [presetDays, setPresetDays] = useState<number>(autoMatch.recommendedDays);
   const [loading, setLoading] = useState(false);
   const [demoLoading, setDemoLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -85,7 +92,13 @@ export function OnboardingGate({
       const res = await fetch('/api/rooms', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ displayName, pin, stringColor, scheduleMode }),
+        body: JSON.stringify({
+          displayName,
+          pin,
+          stringColor,
+          scheduleMode: 'christmas_auto',
+          presetDays,
+        }),
       });
       const json = await res.json();
       if (!res.ok) {
@@ -422,28 +435,49 @@ export function OnboardingGate({
               </label>
 
               <div>
-                <div style={{ fontSize: '0.9rem', color: '#5E5046', marginBottom: 6 }}>
-                  When does your 14-day calendar start?
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8, marginBottom: 6 }}>
+                  <span style={{ fontSize: '0.88rem', color: '#5E5046', fontWeight: 700 }}>
+                    Countdown Template ({presetDays} {presetDays === 1 ? 'day' : 'days'})
+                  </span>
+                  {autoMatch.daysUntilDec25 >= 1 && autoMatch.daysUntilDec25 <= 14 && (
+                    <span className="font-mono" style={{ fontSize: '0.72rem', color: '#2E6A4E', fontWeight: 700 }}>
+                      ❄ {autoMatch.daysUntilDec25}d until Dec 25
+                    </span>
+                  )}
                 </div>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-                  <button
-                    type="button"
-                    onClick={() => setScheduleMode('today')}
-                    className={scheduleMode === 'today' ? 'btn-gold' : 'btn-paper'}
-                    aria-pressed={scheduleMode === 'today'}
-                    style={{ fontSize: '0.88rem', padding: '8px 10px' }}
-                  >
-                    ✦ Start Today (14d)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setScheduleMode('christmas')}
-                    className={scheduleMode === 'christmas' ? 'btn-gold' : 'btn-paper'}
-                    aria-pressed={scheduleMode === 'christmas'}
-                    style={{ fontSize: '0.88rem', padding: '8px 10px' }}
-                  >
-                    ❄ Christmas (Dec 11)
-                  </button>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: 5 }}>
+                  {[...CHRISTMAS_JOURNEY_PRESETS, CLASSIC_14_DAY_PRESET].map((p) => {
+                    const active = presetDays === p.days;
+                    const isRecommended = p.days === autoMatch.recommendedDays;
+                    return (
+                      <button
+                        key={p.days}
+                        type="button"
+                        onClick={() => setPresetDays(p.days)}
+                        aria-pressed={active}
+                        title={p.tagline}
+                        style={{
+                          minHeight: 34,
+                          padding: '4px 2px',
+                          borderRadius: 8,
+                          border: active
+                            ? '2px solid #8E1F24'
+                            : isRecommended
+                              ? '1.5px dashed #2E6A4E'
+                              : '1px solid rgba(139,123,109,0.35)',
+                          background: active ? '#8E1F24' : '#FBF8F0',
+                          color: active ? '#FBF8F0' : '#382E28',
+                          fontSize: '0.78rem',
+                          fontWeight: 700,
+                        }}
+                      >
+                        {p.days}d{isRecommended ? '★' : ''}
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="font-mono" style={{ fontSize: '0.72rem', color: '#7A685B', marginTop: 5 }}>
+                  {getJourneyPreset(presetDays).tagline}
                 </div>
               </div>
 

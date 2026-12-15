@@ -105,8 +105,8 @@ export function NightPostApp({ initialRoomCode = '' }: { initialRoomCode?: strin
     if (!state) return;
     setPickError(null);
 
-    if (day.dayIndex === 14 && day.isOpen) {
-      setWritingDay(14);
+    if (day.dayIndex === state.room.duoPhotoDay && day.isOpen) {
+      setWritingDay(state.room.duoPhotoDay);
       return;
     }
 
@@ -137,10 +137,10 @@ export function NightPostApp({ initialRoomCode = '' }: { initialRoomCode?: strin
   }): Promise<string | null> => {
     if (!state) return null;
 
-    if (orn.dayIndex === 14) {
+    if (orn.dayIndex === state.room.duoPhotoDay) {
       setInTreeSpace(false);
       setPlacingLetterId(null);
-      setWritingDay(14);
+      setWritingDay(state.room.duoPhotoDay);
       return null;
     }
 
@@ -585,7 +585,7 @@ export function NightPostApp({ initialRoomCode = '' }: { initialRoomCode?: strin
                     padding: '6px 20px',
                   }}
                 >
-                  ✦ step inside to summon the crayon tree ({state.totalSealedCount} / 28 stamps) ✦
+                  ✦ step inside to summon the crayon tree ({state.totalSealedCount} / {state.room.totalDays * 2} stamps) ✦
                 </button>
               </div>
             )}
