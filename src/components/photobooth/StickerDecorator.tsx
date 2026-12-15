@@ -138,65 +138,46 @@ export function StickerDecorator({
       </div>
 
       {/* Right: Clean Frame Paper + Caption Controls */}
-      <div className="cotton-paper" style={{ padding: '22px 24px', display: 'flex', flexDirection: 'column', gap: 16 }}>
-        <div>
-          <div className="font-mono" style={{ fontSize: '0.74rem', color: '#A3283A', letterSpacing: 1.4, fontWeight: 700 }}>
-            FINISH YOUR STRIP
-          </div>
-          <h3 className="font-display" style={{ margin: '2px 0 4px', fontSize: '1.5rem', color: '#382E28' }}>
-            Paper &amp; Inscription ♥
-          </h3>
-          <p style={{ margin: 0, fontSize: '0.88rem', color: '#6D5E52' }}>
-            Pick your strip paper colour and write a short title before printing!
-          </p>
-        </div>
-
+      <div className="cotton-paper" style={{ padding: '20px 22px', display: 'flex', flexDirection: 'column', gap: 14 }}>
         {/* Strip paper color */}
-        <div>
-          <div style={{ fontSize: '0.86rem', fontWeight: 700, color: '#382E28', marginBottom: 6 }}>
-            Strip Paper Colour
-          </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8 }}>
-            {(Object.keys(PAPER_PALETTES) as PhotoboothPaperStyle[]).map((key) => {
-              const p = PAPER_PALETTES[key];
-              const active = paperStyle === key;
-              return (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => setPaperStyle(key)}
-                  aria-pressed={active}
-                  style={{
-                    background: p.bg,
-                    color: p.ink,
-                    border: active ? '2.5px solid #C8443C' : '1.5px solid rgba(42,34,28,0.25)',
-                    borderRadius: 10,
-                    padding: '7px 6px',
-                    fontSize: '0.78rem',
-                    fontWeight: 700,
-                    minHeight: 38,
-                  }}
-                >
-                  {p.label.split(' ')[0]}
-                </button>
-              );
-            })}
-          </div>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8 }}>
+          {(Object.keys(PAPER_PALETTES) as PhotoboothPaperStyle[]).map((key) => {
+            const p = PAPER_PALETTES[key];
+            const active = paperStyle === key;
+            return (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setPaperStyle(key)}
+                aria-pressed={active}
+                style={{
+                  background: p.bg,
+                  color: p.ink,
+                  border: active ? '2.5px solid #C8443C' : '1.5px solid rgba(42,34,28,0.25)',
+                  borderRadius: 10,
+                  padding: '7px 6px',
+                  fontSize: '0.78rem',
+                  fontWeight: 700,
+                  minHeight: 38,
+                }}
+              >
+                {p.label.split(' ')[0]}
+              </button>
+            );
+          })}
         </div>
 
         {/* Strip caption */}
-        <label style={{ display: 'flex', flexDirection: 'column', gap: 5, fontSize: '0.86rem', fontWeight: 700, color: '#382E28' }}>
-          Strip Caption
-          <input
-            type="text"
-            maxLength={36}
-            value={caption}
-            onChange={(e) => setCaption(e.target.value)}
-            placeholder="e.g. WINTER NIGHT POST ♥"
-            className="stationery-input"
-            style={{ fontSize: '0.94rem' }}
-          />
-        </label>
+        <input
+          type="text"
+          aria-label="Strip caption"
+          maxLength={36}
+          value={caption}
+          onChange={(e) => setCaption(e.target.value)}
+          placeholder="Caption…"
+          className="stationery-input"
+          style={{ fontSize: '0.94rem' }}
+        />
       </div>
     </div>
   );

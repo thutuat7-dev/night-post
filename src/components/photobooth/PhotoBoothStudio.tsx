@@ -523,12 +523,11 @@ export function PhotoBoothStudio({
             <div className="font-mono" style={{ fontSize: '0.78rem', color: '#8E1F24', letterSpacing: 1.5, fontWeight: 700 }}>
               ★ HALF 1 OF 2 READY
             </div>
-            <h2 className="font-display" style={{ margin: 0, fontSize: '1.9rem', color: '#161412' }}>
+            <h2 className="font-display" style={{ margin: 0, fontSize: '1.8rem', color: '#161412' }}>
               Waiting for {partnerName || 'your penfriend'} ♥
             </h2>
-            <p style={{ margin: 0, color: '#5A534C', lineHeight: 1.55 }}>
-              Your 4 left-half poses are developed and saved! Send the room link so{' '}
-              <strong>{partnerName || 'your penfriend'}</strong> can take the right half and finish the strip together.
+            <p style={{ margin: 0, color: '#5A534C', lineHeight: 1.45 }}>
+              Send the link so they can finish the right half.
             </p>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 4 }}>
               <button type="button" className="btn-crimson" onClick={handleCopyInvite}>
@@ -684,12 +683,12 @@ export function PhotoBoothStudio({
                   : 'TAKE YOUR HALF'
                 : '4 POSES · 1 STRIP'}
             </h2>
-            <p style={{ margin: 0, color: '#5A534C', fontSize: '0.94rem', lineHeight: 1.5 }}>
+            <p style={{ margin: 0, color: '#5A534C', fontSize: '0.92rem', lineHeight: 1.45 }}>
               {mode === 'duo'
                 ? isDuoGuestRole
-                  ? `${duoState?.hostName || 'Your penfriend'} already took the left half! Line up your poses on the right & complete the heart on Frame 1.`
-                  : 'Day 14 finale — no letter needed! Take your 4 left-half poses, then send to your penfriend to complete the right half together.'
-                : `Day ${dayIndex} special — no crayon drawing or secret word! Snap 4 poses, decorate with holiday stickers, and hang your strip on the tree.`}
+                  ? `Match ${duoState?.hostName || 'their'} half on the right ♥`
+                  : 'Snap 4 left halves, then share with your penfriend.'
+                : 'Snap 4 poses & print.'}
             </p>
           </div>
 
