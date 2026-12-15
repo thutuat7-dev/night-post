@@ -98,11 +98,17 @@ export function NightPostApp({ initialRoomCode = '' }: { initialRoomCode?: strin
   };
 
   // House doors:
+  // - Day 14 (once open): always opens the Together Photo Booth Finale (Phase 1 & Phase 2!)
   // - Phase 1: open day prompt to write
   // - Phase 2: the house showcases partner's stamps; opening new letters happens ONLY on the Christmas Tree!
   const handleSelectHouseDoor = (day: DaySummary) => {
     if (!state) return;
     setPickError(null);
+
+    if (day.dayIndex === 14 && day.isOpen) {
+      setWritingDay(14);
+      return;
+    }
 
     if (state.phase === 'opening') {
       if (day.partnerSolvedByMe && day.partnerLetterId) {
@@ -120,8 +126,9 @@ export function NightPostApp({ initialRoomCode = '' }: { initialRoomCode?: strin
   };
 
   // Instant Tree Pluck (✊ Closed Fist or click on a tree stamp):
+  // - Day 14 Together Photo Strip -> open the Duo Photo Booth / Dispenser directly!
   // - Before Dec 25, own stamp, or already-opened stamp -> does NOT open (returns brief whisper status)
-  // - Partner's unopened stamp in Phase 2 -> immediately picks & opens the 2-sided envelope to guess!
+  // - Partner's unopened stamp in Phase 2 -> immediately picks & opens (auto-unlocks Solo Photo Booth days!)
   const handlePluckFromTree = async (orn: {
     letterId: string;
     dayIndex: number;
@@ -129,6 +136,13 @@ export function NightPostApp({ initialRoomCode = '' }: { initialRoomCode?: strin
     isSolved: boolean;
   }): Promise<string | null> => {
     if (!state) return null;
+
+    if (orn.dayIndex === 14) {
+      setInTreeSpace(false);
+      setPlacingLetterId(null);
+      setWritingDay(14);
+      return null;
+    }
 
     if (state.phase !== 'opening') {
       return 'Sealed until Dec 25 ✦';
@@ -165,10 +179,15 @@ export function NightPostApp({ initialRoomCode = '' }: { initialRoomCode?: strin
       if (!res.ok) {
         return json.error || 'Could not open this letter yet.';
       }
-      await refreshState();
       setInTreeSpace(false);
       setPlacingLetterId(null);
-      setShowGuessView(true);
+      if (json.solved) {
+        // Solo Photo Booth days (Day 5 & Day 10) have no secret word — unlock immediately!
+        await triggerSnowBurstAndOpenLetter(orn.letterId);
+      } else {
+        await refreshState();
+        setShowGuessView(true);
+      }
       return null;
     } catch {
       return 'Network error — try again.';
@@ -378,6 +397,7 @@ export function NightPostApp({ initialRoomCode = '' }: { initialRoomCode?: strin
                 <WritingStudio
                   roomCode={state.room.code}
                   authorName={state.me.displayName}
+                  partnerName={state.partner?.displayName}
                   dayIndex={writingDay}
                   sendDateLabel={state.displayDate}
                   onBack={() => {

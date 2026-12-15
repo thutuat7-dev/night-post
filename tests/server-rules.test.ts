@@ -17,6 +17,7 @@ import { POST as submitQuiz } from '@/app/api/quiz/[letterId]/route';
 import { GET as getLetter } from '@/app/api/letters/[letterId]/route';
 import { POST as submitReport } from '@/app/api/letters/[letterId]/report/route';
 import { GET as getAlbum } from '@/app/api/album/route';
+import { GET as getDuoPhotoBooth, POST as postDuoPhotoBooth } from '@/app/api/photobooth/duo/route';
 import { POST as submitThanks } from '@/app/api/reports/[reportId]/thanks/route';
 import { resetRateLimits } from '@/lib/rateLimit';
 import { setDevSimulatedTime } from '@/lib/time';
@@ -812,5 +813,144 @@ describe('Night Post server locking & API rules', () => {
     expect(pubStats.totalLetters).toBeGreaterThanOrEqual(7);
     expect(pubStats.totalWords).toBeGreaterThan(500);
     expect(pubStats.rooms).toBeUndefined();
+  });
+
+  it('supports Solo Photo Booth days (Day 5 without secret word + auto-solve) and Day 14 Duo Photo Booth Finale', async () => {
+    // 1. On Day 5 (Dec 15), Linh seals a Solo Photo Booth letter WITHOUT any secret word
+    setDevSimulatedTime('2026-12-15T18:00:00+07:00');
+    const day5PromptRes = await getDay(
+      new Request('http://localhost/api/days/5', { headers: { cookie: linhCookie } }),
+      { params: Promise.resolve({ dayIndex: '5' }) }
+    );
+    expect(day5PromptRes.status).toBe(200);
+    const day5PromptJson = await day5PromptRes.json();
+    expect(day5PromptJson.prompt.photoBoothMode).toBe('solo');
+
+    const sealDay5Res = await sealDay(
+      new Request('http://localhost/api/days/5/seal', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', cookie: linhCookie },
+        body: JSON.stringify({
+          greeting: 'Dear Mei,',
+          body: makeWords(130),
+          checklist: [true, true, true],
+          secretWord: '', // intentionally empty on Solo Photo Booth days!
+          stampDataUrl: samplePngDataUrl,
+          quiz: {
+            question: 'What was the main winter vibe in this letter?',
+            options: ['Cozy photo strip', 'Summer beach', 'Rainy bus', 'Mountain hike'],
+            correctIndex: 0,
+            evidenceStart: 0,
+            evidenceEnd: 20,
+          },
+        }),
+      }),
+      { params: Promise.resolve({ dayIndex: '5' }) }
+    );
+    expect(sealDay5Res.status).toBe(201);
+    const linhDay5LetterId = (await sealDay5Res.json()).letterId as string;
+
+    // 2. On Day 14 (Dec 24), Linh & Mei complete the Day 14 Together Photo Booth (NO letter writing!)
+    setDevSimulatedTime('2026-12-24T19:00:00+07:00');
+    const duoInit = await (
+      await getDuoPhotoBooth(new Request('http://localhost/api/photobooth/duo', { headers: { cookie: linhCookie } }))
+    ).json();
+    expect(duoInit.status).toBe('not_started');
+
+    // Linh (Host) uploads her 4 left-half poses
+    const hostPost = await postDuoPhotoBooth(
+      new Request('http://localhost/api/photobooth/duo', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', cookie: linhCookie },
+        body: JSON.stringify({
+          action: 'host',
+          frames: [samplePngDataUrl, samplePngDataUrl, samplePngDataUrl, samplePngDataUrl],
+          filterStyle: 'bw',
+          paperStyle: 'cream',
+          stickers: [],
+        }),
+      })
+    );
+    expect(hostPost.status).toBe(201);
+    expect((await hostPost.json()).status).toBe('waiting_partner');
+
+    // Host cannot finish as Guest in a regular (non-demo) room
+    const hostAsGuest = await postDuoPhotoBooth(
+      new Request('http://localhost/api/photobooth/duo', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', cookie: linhCookie },
+        body: JSON.stringify({
+          action: 'guest',
+          frames: [samplePngDataUrl, samplePngDataUrl, samplePngDataUrl, samplePngDataUrl],
+          finalStripDataUrl: samplePngDataUrl,
+        }),
+      })
+    );
+    expect(hostAsGuest.status).toBe(403);
+
+    // Mei (Guest) finishes her 4 right-half poses + decorated combined strip
+    const guestPost = await postDuoPhotoBooth(
+      new Request('http://localhost/api/photobooth/duo', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', cookie: meiCookie },
+        body: JSON.stringify({
+          action: 'guest',
+          frames: [samplePngDataUrl, samplePngDataUrl, samplePngDataUrl, samplePngDataUrl],
+          finalStripDataUrl: samplePngDataUrl,
+          paperStyle: 'blush',
+          stickers: [{ id: 's1', stickerId: 'santa_hat', x: 50, y: 20, scale: 1, rotation: -6 }],
+        }),
+      })
+    );
+    expect(guestPost.status).toBe(200);
+    const guestJson = await guestPost.json();
+    expect(guestJson.status).toBe('complete');
+    expect(guestJson.finalStripUrl).toContain('.webp');
+
+    // Verify Day 14 Together Photo Strip appears in Keepsake Album and on the 3D Tree
+    const albumWithDuo = await (
+      await getAlbum(new Request('http://localhost/api/album', { headers: { cookie: linhCookie } }))
+    ).json();
+    expect(albumWithDuo.duoPhotoStrip?.stripUrl).toContain('.webp');
+
+    // 3. On Dec 27 (Phase 2), Mei picks Linh's Day 5 Solo Photo Booth letter -> auto-solves immediately!
+    setDevSimulatedTime('2026-12-27T10:00:00+07:00');
+    const dec27Pick = await createPick(
+      new Request('http://localhost/api/picks', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', cookie: meiCookie },
+        body: JSON.stringify({ letterId: linhDay5LetterId }),
+      })
+    );
+    expect(dec27Pick.status).toBe(201);
+    const dec27Json = await dec27Pick.json();
+    expect(dec27Json.solved).toBe(true);
+
+    // Mei can read Day 5 immediately without guessing any secret word!
+    const readDay5 = await (
+      await getLetter(
+        new Request(`http://localhost/api/letters/${linhDay5LetterId}`, { headers: { cookie: meiCookie } }),
+        { params: Promise.resolve({ letterId: linhDay5LetterId }) }
+      )
+    ).json();
+    expect(readDay5.canRead).toBe(true);
+    expect(readDay5.secretPlain).toBeNull();
+
+    // Picking Day 14 Duo Photo Strip as a regular letter is cleanly rejected (open Door 14 directly instead!)
+    const linhState = await (
+      await getState(new Request('http://localhost/api/state', { headers: { cookie: linhCookie } }))
+    ).json();
+    const duoOrn = (linhState.ornaments as Array<{ dayIndex: number; letterId: string; statusLabel: string }>).find(
+      (o) => o.dayIndex === 14
+    );
+    expect(duoOrn?.statusLabel).toBe('Together Photo Strip ♥');
+    const badDuoPick = await createPick(
+      new Request('http://localhost/api/picks', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', cookie: linhCookie },
+        body: JSON.stringify({ letterId: duoOrn!.letterId }),
+      })
+    );
+    expect(badDuoPick.status).toBe(400);
   });
 });

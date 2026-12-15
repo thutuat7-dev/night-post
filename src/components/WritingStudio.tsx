@@ -8,11 +8,13 @@ import { CrayonCanvas, type CrayonCanvasHandle } from './CrayonCanvas';
 import { PromptCard } from './PromptCard';
 import { PuppyMascot } from './illustrations/PuppyMascot';
 import { StockingDrawAnimation } from './illustrations/StockingDrawAnimation';
+import { PhotoBoothStudio } from './photobooth/PhotoBoothStudio';
 import { ReadingCheckBuilder } from './writing/ReadingCheckBuilder';
 
 interface WritingStudioProps {
   roomCode: string;
   authorName: string;
+  partnerName?: string | null;
   dayIndex: number;
   sendDateLabel: string;
   onBack: () => void;
@@ -43,6 +45,7 @@ interface DayApiPayload {
 export function WritingStudio({
   roomCode,
   authorName,
+  partnerName,
   dayIndex,
   sendDateLabel,
   onBack,
@@ -392,6 +395,45 @@ export function WritingStudio({
     }
   };
 
+  const handleSoloPhotoBoothSeal = async (stripDataUrl: string) => {
+    setSendError(null);
+    setSending(true);
+    try {
+      const res = await fetch(`/api/days/${dayIndex}/seal`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          greeting: effectiveGreeting,
+          body,
+          checklist: [true, true, true],
+          secretWord: '',
+          stampDataUrl: stripDataUrl,
+          lieIndex: null,
+          lieFacts: null,
+          quiz: requiresQuiz ? currentQuizPayload : null,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setSendError(json.error || 'Could not seal photo strip letter.');
+        setSending(false);
+        return;
+      }
+
+      try {
+        window.localStorage.removeItem(storageKey);
+      } catch {
+        // ignore
+      }
+
+      setStep('sealing');
+      window.setTimeout(() => onSealed(json.letterId), 1650);
+    } catch {
+      setSendError('Network error while sealing your photo strip.');
+      setSending(false);
+    }
+  };
+
   if (loading) {
     return (
       <div className="cotton-paper" style={{ padding: 40, textAlign: 'center', maxWidth: 520, margin: '24px auto' }}>
@@ -408,6 +450,22 @@ export function WritingStudio({
           ← Return to Advent House
         </button>
       </div>
+    );
+  }
+
+  // Day 14 Finale: Together Split-Half Photo Booth (no letter writing required!)
+  if (data.prompt.photoBoothMode === 'duo') {
+    return (
+      <PhotoBoothStudio
+        mode="duo"
+        roomCode={roomCode}
+        dayIndex={dayIndex}
+        authorName={authorName}
+        partnerName={partnerName}
+        dateLabel={sendDateLabel}
+        onBack={onBack}
+        onCompleteDuo={onBack}
+      />
     );
   }
 
@@ -548,7 +606,7 @@ export function WritingStudio({
           )}
           <span style={{ margin: '0 8px', opacity: 0.45 }}>—</span>
           <span style={{ color: step === 'stamp' ? '#E8CA82' : 'rgba(246,241,228,0.6)' }}>
-            {requiresQuiz ? '03' : '02'} · STAMP &amp; SEAL
+            {requiresQuiz ? '03' : '02'} · {data.prompt.photoBoothMode === 'solo' ? 'PHOTO BOOTH 📸' : 'STAMP & SEAL'}
           </span>
         </div>
 
@@ -830,7 +888,26 @@ export function WritingStudio({
           setEvidenceRange={setQuizEvidence}
           onBack={() => setStep('write')}
           onNext={() => setStep('stamp')}
+          nextLabel={data.prompt.photoBoothMode === 'solo' ? 'Next: Photo Booth 📸 →' : 'Next: Draw Stamp →'}
         />
+      ) : data.prompt.photoBoothMode === 'solo' ? (
+        /* Solo Photo Booth Days (Day 5 & Day 10): 4 poses + holiday stickers, NO crayon drawing & NO secret word! */
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          {sendError && (
+            <div role="alert" style={{ textAlign: 'center', color: '#FFD2CC', fontWeight: 700 }}>
+              {sendError}
+            </div>
+          )}
+          <PhotoBoothStudio
+            mode="solo"
+            roomCode={roomCode}
+            dayIndex={dayIndex}
+            authorName={authorName}
+            partnerName={partnerName}
+            dateLabel={sendDateLabel}
+            onCompleteSolo={handleSoloPhotoBoothSeal}
+          />
+        </div>
       ) : (
         /* Step 3 (or Step 2 on Day 1): Crayon Stamp Atelier */
         <CrayonCanvas

@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import { getPhotoBoothModeForDay } from '@/lib/config';
 import { DOOR_SHAPES, type DoorShapeSpec } from '@/lib/doorShapes';
 import type { DaySummary, StringColor } from '@/lib/types';
 
@@ -374,16 +375,19 @@ export function PuppyHouseCalendar({
             const spec = DOOR_SHAPES[idx] || DOOR_SHAPES[0];
             const isPhase2 = phase === 'opening';
             const dayNum = String(day.dayIndex).padStart(2, '0');
+            const photoBoothMode = getPhotoBoothModeForDay(day.dayIndex);
+            const isDuoPhotoDay = photoBoothMode === 'duo';
+            const isSoloPhotoDay = photoBoothMode === 'solo';
             const isCircle = spec.shape === 'circle';
             const borderRadius = isCircle ? '50%' : '14px';
             const animClass = `living-stamp-${idx % 4}`;
 
             // Phase 2: stamps appear on the house windows ONCE opening day arrives ("khi đến ngày bóc ra")!
-            const stuckStampUrl = isPhase2 ? day.partnerThumbUrl : null;
+            const stuckStampUrl = isPhase2 ? (day.partnerThumbUrl || (isDuoPhotoDay ? day.myThumbUrl : null)) : null;
             const hasPartnerStamp = Boolean(stuckStampUrl);
 
             if (isPhase2) {
-              const hasPartnerLetter = day.partnerStatus === 'sealed';
+              const hasPartnerLetter = day.partnerStatus === 'sealed' || isDuoPhotoDay;
               const isOpened = day.partnerSolvedByMe;
               const isPickedNow = activePickDayIndex === day.dayIndex;
 
@@ -395,19 +399,21 @@ export function PuppyHouseCalendar({
                   onClick={() => onSelectDay(day)}
                   className={hasPartnerStamp ? 'living-stamp-wrap' : undefined}
                   aria-label={
-                    !hasPartnerLetter
-                      ? `Day ${day.dayIndex}: unwritten`
-                      : isOpened
-                        ? `Day ${day.dayIndex}: opened letter from ${partnerName}`
-                        : isPickedNow
-                          ? `Day ${day.dayIndex}: today's chosen letter`
-                          : `Day ${day.dayIndex}: pick letter from ${partnerName}`
+                    isDuoPhotoDay
+                      ? 'Day 14: Together Photo Booth Finale'
+                      : !hasPartnerLetter
+                        ? `Day ${day.dayIndex}: unwritten`
+                        : isOpened
+                          ? `Day ${day.dayIndex}: opened letter from ${partnerName}`
+                          : isPickedNow
+                            ? `Day ${day.dayIndex}: today's chosen letter`
+                            : `Day ${day.dayIndex}: pick letter from ${partnerName}`
                   }
                   style={{
                     gridColumn: spec.gridColumn,
                     gridRow: spec.gridRow,
                     borderRadius,
-                    border: isPickedNow
+                    border: isPickedNow || isDuoPhotoDay
                       ? '3px dashed #F4CF67'
                       : hasPartnerLetter
                         ? '2.5px solid #FDFBF4'
@@ -451,6 +457,7 @@ export function PuppyHouseCalendar({
                     }}
                   >
                     {dayNum}
+                    {photoBoothMode !== 'none' ? ' 📸' : ''}
                   </span>
 
                   {/* Opening Day: Partner's living stamp appears stuck ON TOP of the numbered window! */}
@@ -487,13 +494,17 @@ export function PuppyHouseCalendar({
                       borderRadius: 999,
                     }}
                   >
-                    {!hasPartnerLetter
-                      ? 'Empty'
-                      : day.partnerReportedByMe
-                        ? 'Graded ✦'
-                        : isOpened
-                          ? 'Opened ✦'
-                          : 'On tree 🎄'}
+                    {isDuoPhotoDay
+                      ? 'Duo Booth ♥'
+                      : !hasPartnerLetter
+                        ? 'Empty'
+                        : day.partnerReportedByMe
+                          ? 'Graded ✦'
+                          : isOpened
+                            ? 'Opened ✦'
+                            : isSoloPhotoDay
+                              ? 'Photo 🎄'
+                              : 'On tree 🎄'}
                   </span>
                 </button>
               );
@@ -582,6 +593,7 @@ export function PuppyHouseCalendar({
                     }}
                   >
                     {dayNum}
+                    {photoBoothMode !== 'none' ? ' 📸' : ''}
                   </span>
                   {!isCircle && (
                     <span
@@ -646,16 +658,24 @@ export function PuppyHouseCalendar({
                       }}
                     >
                       {isLocked
-                        ? 'locked'
-                        : isSentByMe && isSentByPartner
-                          ? 'Both sent ✦'
-                          : isSentByMe
-                            ? 'Written ✓'
-                            : isToday
-                              ? 'write →'
-                              : isSentByPartner
-                                ? `${partnerName} sent`
-                                : 'open'}
+                        ? isDuoPhotoDay
+                          ? 'duo booth'
+                          : 'locked'
+                        : isDuoPhotoDay
+                          ? 'Duo Booth ♥'
+                          : isSentByMe && isSentByPartner
+                            ? 'Both sent ✦'
+                            : isSentByMe
+                              ? 'Written ✓'
+                              : isToday
+                                ? isSoloPhotoDay
+                                  ? 'write + 📸'
+                                  : 'write →'
+                                : isSentByPartner
+                                  ? `${partnerName} sent`
+                                  : isSoloPhotoDay
+                                    ? 'photo day'
+                                    : 'open'}
                     </span>
                   )}
                   <span

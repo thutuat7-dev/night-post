@@ -52,6 +52,7 @@ interface ReadingCheckBuilderProps {
   setEvidenceRange: (range: { start: number; end: number } | null) => void;
   onBack: () => void;
   onNext: () => void;
+  nextLabel?: string;
 }
 
 const TIPS_SEEN_KEY = 'nightpost_reading_check_tips_seen_v1';
@@ -72,6 +73,7 @@ export function ReadingCheckBuilder({
   setEvidenceRange,
   onBack,
   onNext,
+  nextLabel = 'Next: Draw Stamp →',
 }: ReadingCheckBuilderProps) {
   const [tipsOpen, setTipsOpen] = useState(false);
 
@@ -302,7 +304,7 @@ export function ReadingCheckBuilder({
               disabled={!validation.ok}
               onClick={onNext}
             >
-              Next: Draw Stamp →
+              {nextLabel}
             </button>
           </div>
         </div>

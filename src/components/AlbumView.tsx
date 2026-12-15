@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { downloadAlbumPdf } from '@/lib/pdfExport';
 import type { ClientPrompt, ClientReadingQuiz, ReportRecord, StringColor } from '@/lib/types';
 import { FireplaceFinale } from './illustrations/FireplaceFinale';
+import { DispenserReveal } from './photobooth/DispenserReveal';
 
 interface AlbumEntry {
   letterId: string;
@@ -60,6 +61,10 @@ interface AlbumResponse {
   partner: { id: string; displayName: string; stringColor: StringColor } | null;
   entries: AlbumEntry[];
   dispatchLog?: DispatchLogItem[];
+  duoPhotoStrip?: {
+    stripUrl: string;
+    completedAt: string | null;
+  } | null;
   stats: {
     myTotalWords: number;
     partnerTotalWords: number;
@@ -179,6 +184,31 @@ export function AlbumView({ onOpenLetter }: AlbumViewProps) {
 
       {tab === 'letters' ? (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
+          {/* Day 14 Together Photo Booth Strip keepsake */}
+          {data.duoPhotoStrip?.stripUrl && (
+            <section
+              className="cotton-paper"
+              style={{
+                padding: '22px 24px',
+                background: '#EDE8E0',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                gap: 12,
+              }}
+            >
+              <div className="font-mono" style={{ fontSize: '0.78rem', color: '#8E1F24', letterSpacing: 1.5, fontWeight: 700 }}>
+                ★ DAY 14 FINALE · OUR TOGETHER PHOTO STRIP ♥
+              </div>
+              <DispenserReveal
+                stripUrl={data.duoPhotoStrip.stripUrl}
+                heading="OUR STRIP"
+                subtitle={`${data.me.displayName.toLowerCase()} & ${(data.partner?.displayName || 'penfriend').toLowerCase()}${data.duoPhotoStrip.completedAt ? ` · ${formatSentTimestamp(data.duoPhotoStrip.completedAt)}` : ''}`}
+                animatePrint={false}
+              />
+            </section>
+          )}
+
           {/* Partner's opened letters showcased on a burgundy stamp sheet (Ref 2!) */}
           <section className="velvet-envelope" style={{ padding: '22px 24px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 16 }}>
@@ -228,7 +258,7 @@ export function AlbumView({ onOpenLetter }: AlbumViewProps) {
                       />
                     )}
                     <div className="font-display" style={{ fontSize: '1.1rem', color: '#2A211C' }}>
-                      “{entry.secretPlain}”
+                      {entry.secretPlain ? `“${entry.secretPlain}”` : '📸 Photo Strip'}
                     </div>
                     <div style={{ fontSize: '0.82rem', color: '#2E6A4E', fontWeight: 700 }}>
                       {entry.report ? 'Replied ✓' : 'Reply needed'} · {entry.wordCount}w

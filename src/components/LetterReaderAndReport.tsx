@@ -271,11 +271,15 @@ export function LetterReaderAndReport({
                       }).format(new Date(detail.sealedAt))}
                     </span>
                   )}
-                  {detail.secretPlain && (
+                  {detail.secretPlain ? (
                     <span style={{ background: '#F4E6C0', color: '#382E28', padding: '1px 9px', borderRadius: 999, fontWeight: 700 }}>
                       ✦ {detail.secretPlain}
                     </span>
-                  )}
+                  ) : detail.prompt?.photoBoothMode === 'solo' ? (
+                    <span style={{ background: '#F4E6C0', color: '#382E28', padding: '1px 9px', borderRadius: 999, fontWeight: 700 }}>
+                      📸 Photo Booth Strip
+                    </span>
+                  ) : null}
                 </div>
               </div>
               {detail.stampUrl && (
