@@ -258,7 +258,7 @@ export function AlbumView({ onOpenLetter }: AlbumViewProps) {
                       />
                     )}
                     <div className="font-display" style={{ fontSize: '1.1rem', color: '#2A211C' }}>
-                      {entry.secretPlain ? `“${entry.secretPlain}”` : '📸 Photo Strip'}
+                      {entry.secretPlain ? `“${entry.secretPlain}”` : '📸 Polaroid Photo'}
                     </div>
                     <div style={{ fontSize: '0.82rem', color: '#2E6A4E', fontWeight: 700 }}>
                       {entry.report ? 'Replied ✓' : 'Reply needed'} · {entry.wordCount}w

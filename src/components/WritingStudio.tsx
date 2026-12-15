@@ -9,6 +9,7 @@ import { PromptCard } from './PromptCard';
 import { PuppyMascot } from './illustrations/PuppyMascot';
 import { StockingDrawAnimation } from './illustrations/StockingDrawAnimation';
 import { PhotoBoothStudio } from './photobooth/PhotoBoothStudio';
+import { SoloPolaroidBooth } from './photobooth/SoloPolaroidBooth';
 import { ReadingCheckBuilder } from './writing/ReadingCheckBuilder';
 
 interface WritingStudioProps {
@@ -891,19 +892,16 @@ export function WritingStudio({
           nextLabel={data.prompt.photoBoothMode === 'solo' ? 'Next: Photo Booth 📸 →' : 'Next: Draw Stamp →'}
         />
       ) : data.prompt.photoBoothMode === 'solo' ? (
-        /* Solo Photo Booth Days (Day 5 & Day 10): 4 poses + holiday stickers, NO crayon drawing & NO secret word! */
+        /* Solo Photo Booth Days (Day 5 & Day 10): 1 Polaroid photo + draw directly on face & frame border + holiday stickers! */
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           {sendError && (
             <div role="alert" style={{ textAlign: 'center', color: '#FFD2CC', fontWeight: 700 }}>
               {sendError}
             </div>
           )}
-          <PhotoBoothStudio
-            mode="solo"
-            roomCode={roomCode}
+          <SoloPolaroidBooth
             dayIndex={dayIndex}
             authorName={authorName}
-            partnerName={partnerName}
             dateLabel={sendDateLabel}
             onCompleteSolo={handleSoloPhotoBoothSeal}
           />
