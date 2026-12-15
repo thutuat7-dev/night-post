@@ -106,9 +106,10 @@ export async function GET(req: Request) {
       const solved = Boolean(pick?.solved_at);
       const urls = urlCache.get(l.id);
 
-      let statusLabel = 'Sealed until Christmas';
+      const isDuoStrip = l.day_index === 14 && l.word_count === 0;
+      let statusLabel = isDuoStrip ? 'Together Photo Strip ♥' : 'Sealed until Christmas';
       let openedDateLabel: string | null = null;
-      if (unlocked) {
+      if (!isDuoStrip && unlocked) {
         if (solved && pick?.solved_at) {
           openedDateLabel = formatShortDate(new Date(pick.solved_at));
           statusLabel = report
@@ -120,6 +121,7 @@ export async function GET(req: Request) {
       }
 
       const canRead =
+        isDuoStrip ||
         (l.author_id !== me.id && unlocked && Boolean(pick && pick.reader_id === me.id && pick.solved_at)) ||
         (l.author_id === me.id && Boolean(pick && pick.solved_at));
 
@@ -192,7 +194,9 @@ export async function GET(req: Request) {
   }
 
   const partnerSealedLetters = partner
-    ? sealedLetters.filter((l) => l.author_id === partner.id)
+    ? sealedLetters.filter(
+        (l) => l.author_id === partner.id && !(l.day_index === 14 && l.word_count === 0)
+      )
     : [];
   const pickedIds = new Set(myPicks.map((p) => p.letter_id));
   const remainingUnpickedCount = partnerSealedLetters.filter((l) => !pickedIds.has(l.id)).length;

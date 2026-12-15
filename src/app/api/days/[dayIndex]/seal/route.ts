@@ -132,19 +132,26 @@ export async function POST(
     validatedQuiz = check.quiz;
   }
 
-  // Validate secret word
+  // Solo Photo Booth days (Days 5 & 10) do NOT require a secret word to guess!
+  const isSoloPhotoBooth = prompt.photoBoothMode === 'solo';
   const secretWord = typeof payload.secretWord === 'string' ? payload.secretWord.trim() : '';
-  const secretErr = validateSecretWordInput(secretWord);
-  if (secretErr) {
-    return NextResponse.json({ error: secretErr }, { status: 400 });
+  if (!isSoloPhotoBooth) {
+    const secretErr = validateSecretWordInput(secretWord);
+    if (secretErr) {
+      return NextResponse.json({ error: secretErr }, { status: 400 });
+    }
   }
 
-  // Validate stamp PNG
+  // Validate stamp or photo booth strip image
   const stampDataUrl = typeof payload.stampDataUrl === 'string' ? payload.stampDataUrl : '';
   const pngBuffer = decodePngDataUrl(stampDataUrl);
   if (!pngBuffer) {
     return NextResponse.json(
-      { error: 'Please draw your stamp before sending.' },
+      {
+        error: isSoloPhotoBooth
+          ? 'Please take your Photo Booth strip before sending.'
+          : 'Please draw your stamp before sending.',
+      },
       { status: 400 }
     );
   }
@@ -156,8 +163,10 @@ export async function POST(
     pngBuffer
   );
 
-  const secretHash = hashSecretWord(secretWord);
-  const { secretLen, hintFirst } = extractSecretHints(secretWord);
+  const secretHash = !isSoloPhotoBooth ? hashSecretWord(secretWord) : null;
+  const hints = !isSoloPhotoBooth
+    ? extractSecretHints(secretWord)
+    : { secretLen: null, hintFirst: null };
 
   const sealed = await store.sealLetter({
     room_id: room.id,
@@ -170,9 +179,9 @@ export async function POST(
     stamp_path: stampPath,
     thumb_path: thumbPath,
     secret_hash: secretHash,
-    secret_plain: secretWord,
-    secret_len: secretLen,
-    hint_first: hintFirst,
+    secret_plain: !isSoloPhotoBooth ? secretWord : null,
+    secret_len: hints.secretLen,
+    hint_first: hints.hintFirst,
     lie_index: lieIndex,
     lie_facts: lieFacts,
     quiz_question: validatedQuiz?.question ?? null,

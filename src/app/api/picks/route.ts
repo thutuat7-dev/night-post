@@ -44,6 +44,13 @@ export async function POST(req: Request) {
     );
   }
 
+  if (targetLetter.day_index === 14 && targetLetter.word_count === 0) {
+    return NextResponse.json(
+      { error: 'Day 14 is your Together Photo Strip — open Door 14 directly!' },
+      { status: 400 }
+    );
+  }
+
   // Check if already picked this letter
   const existingForLetter = await store.getPickByReaderLetter(me.id, targetLetter.id);
   if (existingForLetter) {
@@ -80,13 +87,19 @@ export async function POST(req: Request) {
     }
   }
 
-  const pick = await store.createPick({
+  let pick = await store.createPick({
     room_id: room.id,
     reader_id: me.id,
     letter_id: targetLetter.id,
     pick_date: todayVN,
     created_at: now.toISOString(),
   });
+
+  // Solo Photo Booth days have no secret word — unlock immediately on pick!
+  const autoSolved = !targetLetter.secret_hash;
+  if (autoSolved) {
+    pick = await store.markPickSolved(pick.id, now.toISOString());
+  }
 
   const stampUrl = await getSignedStampUrl(targetLetter.stamp_path, room.id);
 
@@ -97,7 +110,7 @@ export async function POST(req: Request) {
       dayIndex: targetLetter.day_index,
       pickDate: pick.pick_date,
       attempts: pick.attempts,
-      solved: false,
+      solved: autoSolved,
       stampUrl,
       authorName: partner.display_name,
     },

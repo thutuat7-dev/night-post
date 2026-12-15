@@ -12,14 +12,19 @@ export async function GET(req: Request) {
   const { room, me, partner, members, now } = auth.ctx;
 
   const store = getStore();
-  const [letters, picks, reports] = await Promise.all([
+  const [letters, picks, reports, duo] = await Promise.all([
     store.listLettersByRoom(room.id),
     store.listPicksByRoom(room.id),
     store.listReportsByRoom(room.id),
+    store.getPhotoboothDuoByRoom(room.id),
   ]);
+  const duoFinalStripUrl =
+    duo?.status === 'complete' && duo.final_strip_path
+      ? await getSignedStampUrl(duo.final_strip_path, room.id)
+      : null;
 
   const sealedLetters = letters
-    .filter((l) => l.status === 'sealed')
+    .filter((l) => l.status === 'sealed' && !(l.day_index === 14 && l.word_count === 0))
     .sort((a, b) => a.day_index - b.day_index);
 
   const memberMap = new Map(members.map((m) => [m.id, m]));
@@ -218,6 +223,12 @@ export async function GET(req: Request) {
       : null,
     entries: visibleEntries,
     dispatchLog,
+    duoPhotoStrip: duoFinalStripUrl
+      ? {
+          stripUrl: duoFinalStripUrl,
+          completedAt: duo?.completed_at || null,
+        }
+      : null,
     stats: {
       myTotalWords,
       partnerTotalWords,
