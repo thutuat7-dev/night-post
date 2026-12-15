@@ -11,20 +11,10 @@ import {
   getLiveFilterCss,
   renderSinglePolaroidCanvas,
 } from '@/lib/photobooth/renderer';
-import {
-  playCountdownBeep,
-  playShutterClick,
-  playStickerPop,
-} from '@/lib/photobooth/sfx';
-import {
-  PHOTOBOOTH_STICKERS,
-  STICKER_BY_ID,
-  stickerToDataUrl,
-} from '@/lib/photobooth/stickers';
+import { playCountdownBeep, playShutterClick } from '@/lib/photobooth/sfx';
 import type {
   PhotoboothFilterStyle,
   PhotoboothPaperStyle,
-  PhotoboothStickerPlacement,
 } from '@/lib/types';
 
 type BrushMode = 'crayon' | 'marker' | 'sparkle' | 'eraser';
@@ -44,12 +34,6 @@ const DOODLE_COLORS = [
   { hex: '#1E1B18', label: 'Ink Black' },
 ];
 
-const BRUSH_SIZES = [
-  { id: 'S', label: 'S', px: 8 },
-  { id: 'M', label: 'M', px: 16 },
-  { id: 'L', label: 'L', px: 28 },
-] as const;
-
 interface SoloPolaroidBoothProps {
   dayIndex: number;
   authorName: string;
@@ -60,8 +44,8 @@ interface SoloPolaroidBoothProps {
 /**
  * Single-Photo Polaroid Booth for Solo Photo Days (Day 5 & Day 10):
  * 1. Take ONE photo (webcam 3-2-1 or instant snap, or upload 1 photo)
- * 2. Draw directly on your face & around the Polaroid frame (Crayon / Marker / Sparkle / Eraser)
- *    + place & drag Gingerbread-Shop holiday stickers + pick frame color & caption!
+ * 2. Draw directly on your face & around the Polaroid frame with a fine-tip
+ *    thickness slider (2px–24px) in Crayon / Pen / Sparkle / Eraser + frame color & caption.
  * 3. Hang directly on the 3D Christmas Tree (no crayon stamp & no secret word needed!).
  */
 export function SoloPolaroidBooth({
@@ -71,7 +55,6 @@ export function SoloPolaroidBooth({
   onCompleteSolo,
 }: SoloPolaroidBoothProps) {
   const [phase, setPhase] = useState<'shoot' | 'decorate'>('shoot');
-  const [toolTab, setToolTab] = useState<'draw' | 'stickers'>('draw');
 
   // Camera & filter state
   const [filterStyle, setFilterStyle] = useState<PhotoboothFilterStyle>('warm');
@@ -82,18 +65,16 @@ export function SoloPolaroidBooth({
   const [snapping, setSnapping] = useState(false);
   const [flashOn, setFlashOn] = useState(false);
 
-  // Frame, caption & sticker state
+  // Frame & caption state
   const [paperStyle, setPaperStyle] = useState<PhotoboothPaperStyle>('cream');
   const [caption, setCaption] = useState(
     `DAY ${String(dayIndex).padStart(2, '0')} · ${authorName.toUpperCase()}`
   );
-  const [stickers, setStickers] = useState<PhotoboothStickerPlacement[]>([]);
-  const [selectedStickerId, setSelectedStickerId] = useState<string | null>(null);
 
-  // Drawing tool state
+  // Fine-tip drawing tool state (2px–24px slider, default delicate 5px!)
   const [brushMode, setBrushMode] = useState<BrushMode>('crayon');
   const [brushColor, setBrushColor] = useState<string>('#FF8BA7');
-  const [brushSize, setBrushSize] = useState<number>(16);
+  const [brushSize, setBrushSize] = useState<number>(5);
   const [undoCount, setUndoCount] = useState<number>(0);
 
   const [saving, setSaving] = useState(false);
@@ -103,7 +84,6 @@ export function SoloPolaroidBooth({
   const streamRef = useRef<MediaStream | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const cardRef = useRef<HTMLDivElement | null>(null);
   const doodleCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const undoStackRef = useRef<ImageData[]>([]);
   const drawingRef = useRef<{ active: boolean; lastX: number; lastY: number; sparkleDist: number }>({
@@ -112,7 +92,6 @@ export function SoloPolaroidBooth({
     lastY: 0,
     sparkleDist: 0,
   });
-  const stickerDragRef = useRef<{ id: string; offsetX: number; offsetY: number } | null>(null);
 
   const stopWebcam = useCallback(() => {
     if (streamRef.current) {
@@ -238,7 +217,7 @@ export function SoloPolaroidBooth({
     }
   };
 
-  // --- Drawing helpers on transparent 720x900 full-Polaroid canvas ---
+  // --- Fine-tip drawing helpers on transparent 720x900 full-Polaroid canvas ---
   const pushUndoSnapshot = () => {
     const c = doodleCanvasRef.current;
     const ctx = c?.getContext('2d');
@@ -286,11 +265,11 @@ export function SoloPolaroidBooth({
     ctx.rotate((Math.random() - 0.5) * 0.5);
     ctx.fillStyle = color;
     ctx.shadowColor = 'rgba(255,250,220,0.65)';
-    ctx.shadowBlur = 5;
+    ctx.shadowBlur = 4;
     ctx.beginPath();
     for (let i = 0; i < 8; i++) {
       const ang = (i * Math.PI) / 4;
-      const rad = i % 2 === 0 ? r : r * 0.34;
+      const rad = i % 2 === 0 ? r : r * 0.32;
       const px = Math.cos(ang) * rad;
       const py = Math.sin(ang) * rad;
       if (i === 0) ctx.moveTo(px, py);
@@ -317,7 +296,7 @@ export function SoloPolaroidBooth({
       ctx.globalCompositeOperation = 'destination-out';
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
-      ctx.lineWidth = brushSize * 1.6;
+      ctx.lineWidth = Math.max(6, brushSize * 1.6);
       ctx.beginPath();
       ctx.moveTo(x0, y0);
       ctx.lineTo(x1, y1);
@@ -343,21 +322,20 @@ export function SoloPolaroidBooth({
 
     if (brushMode === 'sparkle') {
       drawingRef.current.sparkleDist += dist;
-      const spacing = Math.max(20, brushSize * 1.7);
+      const spacing = Math.max(12, brushSize * 2.2);
       if (drawingRef.current.sparkleDist >= spacing || dist === 0) {
         drawingRef.current.sparkleDist = 0;
-        const jitterX = (Math.random() - 0.5) * brushSize * 0.7;
-        const jitterY = (Math.random() - 0.5) * brushSize * 0.7;
-        drawSparkleStar(ctx, x1 + jitterX, y1 + jitterY, brushSize * 0.82, brushColor);
-        // tiny companion dot
+        const jitterX = (Math.random() - 0.5) * Math.max(3, brushSize * 0.65);
+        const jitterY = (Math.random() - 0.5) * Math.max(3, brushSize * 0.65);
+        drawSparkleStar(ctx, x1 + jitterX, y1 + jitterY, Math.max(4.5, brushSize * 0.95), brushColor);
         ctx.save();
         ctx.fillStyle = brushColor;
         ctx.globalAlpha = 0.85;
         ctx.beginPath();
         ctx.arc(
-          x1 - jitterX * 1.1 + (Math.random() - 0.5) * 10,
-          y1 - jitterY * 1.1 + (Math.random() - 0.5) * 10,
-          Math.max(2, brushSize * 0.16),
+          x1 - jitterX * 1.1 + (Math.random() - 0.5) * 6,
+          y1 - jitterY * 1.1 + (Math.random() - 0.5) * 6,
+          Math.max(1.2, brushSize * 0.18),
           0,
           Math.PI * 2
         );
@@ -367,23 +345,24 @@ export function SoloPolaroidBooth({
       return;
     }
 
-    // Waxy crayon texture: soft jittered micro-grains along the segment
+    // Delicate waxy crayon texture (supports crisp fine 2px–24px strokes!)
     ctx.save();
     ctx.fillStyle = brushColor;
-    const steps = Math.max(1, Math.ceil(dist / 2.2));
-    const radius = brushSize * 0.52;
+    const steps = Math.max(1, Math.ceil(dist / 1.3));
+    const radius = brushSize * 0.5;
+    const grainSize = Math.max(0.85, Math.min(2.2, brushSize * 0.24));
+    const dotsPerStep = Math.max(4, Math.round(brushSize * 0.85));
     for (let i = 0; i <= steps; i++) {
       const t = i / steps;
       const cx = x0 + dx * t;
       const cy = y0 + dy * t;
-      const dots = Math.max(6, Math.round(radius * 1.1));
-      for (let d = 0; d < dots; d++) {
+      for (let d = 0; d < dotsPerStep; d++) {
         const ang = Math.random() * Math.PI * 2;
         const r = Math.sqrt(Math.random()) * radius;
         const px = cx + Math.cos(ang) * r;
         const py = cy + Math.sin(ang) * r;
-        ctx.globalAlpha = 0.42 + Math.random() * 0.45;
-        const dotR = 1.1 + Math.random() * 1.9;
+        ctx.globalAlpha = 0.48 + Math.random() * 0.44;
+        const dotR = grainSize * (0.7 + Math.random() * 0.6);
         ctx.fillRect(px - dotR * 0.5, py - dotR * 0.5, dotR, dotR);
       }
     }
@@ -391,7 +370,6 @@ export function SoloPolaroidBooth({
   };
 
   const handleCanvasPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (toolTab !== 'draw') return;
     const c = doodleCanvasRef.current;
     const ctx = c?.getContext('2d');
     if (!c || !ctx) return;
@@ -404,7 +382,7 @@ export function SoloPolaroidBooth({
   };
 
   const handleCanvasPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (!drawingRef.current.active || toolTab !== 'draw') return;
+    if (!drawingRef.current.active) return;
     const ctx = doodleCanvasRef.current?.getContext('2d');
     if (!ctx) return;
     e.preventDefault();
@@ -418,57 +396,6 @@ export function SoloPolaroidBooth({
     drawingRef.current.active = false;
   };
 
-  // --- Sticker interaction ---
-  const addSticker = (stickerId: string) => {
-    playStickerPop();
-    setToolTab('stickers');
-    const id = `st_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-    const presets = [
-      { x: 0.5, y: 0.22 },
-      { x: 0.2, y: 0.16 },
-      { x: 0.82, y: 0.18 },
-      { x: 0.18, y: 0.78 },
-      { x: 0.82, y: 0.8 },
-    ];
-    const spot = presets[stickers.length % presets.length];
-    const next: PhotoboothStickerPlacement = {
-      id,
-      stickerId,
-      x: spot.x,
-      y: spot.y,
-      scale: 1,
-      rotation: stickers.length % 2 === 0 ? -8 : 8,
-    };
-    setStickers((prev) => [...prev.slice(-23), next]);
-    setSelectedStickerId(id);
-  };
-
-  const handleStickerPointerDown = (e: React.PointerEvent, st: PhotoboothStickerPlacement) => {
-    if (toolTab !== 'stickers') return;
-    e.stopPropagation();
-    const rect = cardRef.current?.getBoundingClientRect();
-    if (!rect) return;
-    setSelectedStickerId(st.id);
-    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-    const px = (e.clientX - rect.left) / rect.width;
-    const py = (e.clientY - rect.top) / rect.height;
-    stickerDragRef.current = { id: st.id, offsetX: px - st.x, offsetY: py - st.y };
-  };
-
-  const handleStickerPointerMove = (e: React.PointerEvent) => {
-    const drag = stickerDragRef.current;
-    if (!drag) return;
-    const rect = cardRef.current?.getBoundingClientRect();
-    if (!rect) return;
-    const nx = Math.max(0.05, Math.min(0.95, (e.clientX - rect.left) / rect.width - drag.offsetX));
-    const ny = Math.max(0.04, Math.min(0.95, (e.clientY - rect.top) / rect.height - drag.offsetY));
-    setStickers((prev) => prev.map((s) => (s.id === drag.id ? { ...s, x: nx, y: ny } : s)));
-  };
-
-  const handleStickerPointerUp = () => {
-    stickerDragRef.current = null;
-  };
-
   const handleFinishAndSend = async () => {
     if (!photoSrc || saving) return;
     setSaving(true);
@@ -478,7 +405,7 @@ export function SoloPolaroidBooth({
         photoSrc,
         doodleCanvas: doodleCanvasRef.current,
         paperStyle,
-        stickers,
+        stickers: [],
         caption,
         dateLabel,
       });
@@ -491,7 +418,6 @@ export function SoloPolaroidBooth({
   };
 
   const palette = PAPER_PALETTES[paperStyle];
-  const selectedSticker = stickers.find((s) => s.id === selectedStickerId) || null;
 
   // --- STEP 1: SNAP 1 SINGLE PHOTO ---
   if (phase === 'shoot') {
@@ -547,7 +473,7 @@ export function SoloPolaroidBooth({
                 1 PHOTO · DOODLE &amp; FRAME
               </h2>
               <p style={{ margin: 0, color: '#5A534C', fontSize: '0.94rem', lineHeight: 1.5 }}>
-                No secret word today! Snap <strong>1 cozy Polaroid photo</strong>, then draw right on your face &amp; frame border with crayons and holiday stickers.
+                No secret word today! Snap <strong>1 Polaroid photo</strong>, then draw directly on your face &amp; around the border.
               </p>
             </div>
 
@@ -731,7 +657,7 @@ export function SoloPolaroidBooth({
     );
   }
 
-  // --- STEP 2: DRAW ON FACE & BORDER + STICKERS & FRAME ---
+  // --- STEP 2: DRAW DIRECTLY ON FACE & BORDER + FRAME COLOUR & CAPTION ---
   const photoLeftPct = (POLAROID_PHOTO_RECT.x / POLAROID_WIDTH) * 100;
   const photoTopPct = (POLAROID_PHOTO_RECT.y / POLAROID_HEIGHT) * 100;
   const photoWidthPct = (POLAROID_PHOTO_RECT.w / POLAROID_WIDTH) * 100;
@@ -747,32 +673,13 @@ export function SoloPolaroidBooth({
           onClick={() => {
             setPhase('shoot');
             setPhotoSrc(null);
-            setStickers([]);
-            setSelectedStickerId(null);
           }}
         >
           ← Retake Photo
         </button>
 
-        {/* Quick toggle between Draw-on-Face/Border & Drag Stickers */}
-        <div style={{ display: 'flex', gap: 8 }}>
-          <button
-            type="button"
-            className={toolTab === 'draw' ? 'btn-gold' : 'btn-paper'}
-            onClick={() => {
-              setToolTab('draw');
-              setSelectedStickerId(null);
-            }}
-          >
-            🖍️ Draw on Face &amp; Frame
-          </button>
-          <button
-            type="button"
-            className={toolTab === 'stickers' ? 'btn-gold' : 'btn-paper'}
-            onClick={() => setToolTab('stickers')}
-          >
-            🎄 Stickers &amp; Border ({stickers.length})
-          </button>
+        <div className="font-mono" style={{ color: '#F4CF67', fontSize: '0.82rem', letterSpacing: 1.2 }}>
+          ★ DRAW ON YOUR FACE &amp; FRAME BORDER ★
         </div>
       </div>
 
@@ -785,11 +692,9 @@ export function SoloPolaroidBooth({
           alignItems: 'start',
         }}
       >
-        {/* Left: Interactive Polaroid Card (Draw directly on face + border, or drag stickers!) */}
+        {/* Left: Interactive Polaroid Card */}
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8 }}>
           <div
-            ref={cardRef}
-            onClick={() => setSelectedStickerId(null)}
             style={{
               position: 'relative',
               width: 'min(372px, 90vw)',
@@ -863,367 +768,194 @@ export function SoloPolaroidBooth({
                 width: '100%',
                 height: '100%',
                 touchAction: 'none',
-                zIndex: toolTab === 'draw' ? 12 : 6,
-                cursor:
-                  toolTab === 'draw'
-                    ? brushMode === 'eraser'
-                      ? 'cell'
-                      : 'crosshair'
-                    : 'default',
-                pointerEvents: toolTab === 'draw' ? 'auto' : 'none',
+                zIndex: 12,
+                cursor: brushMode === 'eraser' ? 'cell' : 'crosshair',
               }}
             />
-
-            {/* Interactive Holiday Stickers */}
-            {stickers.map((st) => {
-              const def = STICKER_BY_ID.get(st.stickerId);
-              if (!def) return null;
-              const isSel = toolTab === 'stickers' && st.id === selectedStickerId;
-              return (
-                <div
-                  key={st.id}
-                  onPointerDown={(e) => handleStickerPointerDown(e, st)}
-                  onPointerMove={handleStickerPointerMove}
-                  onPointerUp={handleStickerPointerUp}
-                  onPointerCancel={handleStickerPointerUp}
-                  onClick={(e) => e.stopPropagation()}
-                  style={{
-                    position: 'absolute',
-                    left: `${st.x * 100}%`,
-                    top: `${st.y * 100}%`,
-                    width: 62 * st.scale,
-                    height: 62 * st.scale,
-                    transform: `translate(-50%, -50%) rotate(${st.rotation}deg)`,
-                    cursor: toolTab === 'stickers' ? 'grab' : 'default',
-                    pointerEvents: toolTab === 'stickers' ? 'auto' : 'none',
-                    border: isSel ? '2px dashed #A3283A' : '2px solid transparent',
-                    borderRadius: 10,
-                    padding: 2,
-                    zIndex: isSel ? 20 : 14,
-                  }}
-                >
-                  <img
-                    src={stickerToDataUrl(def.svg)}
-                    alt={def.label}
-                    draggable={false}
-                    style={{ width: '100%', height: '100%', display: 'block', pointerEvents: 'none' }}
-                  />
-                  {isSel && (
-                    <button
-                      type="button"
-                      aria-label="Remove sticker"
-                      onPointerDown={(e) => e.stopPropagation()}
-                      onClick={() => {
-                        setStickers((prev) => prev.filter((x) => x.id !== st.id));
-                        setSelectedStickerId(null);
-                      }}
-                      style={{
-                        position: 'absolute',
-                        top: -11,
-                        right: -11,
-                        width: 22,
-                        height: 22,
-                        minHeight: 22,
-                        borderRadius: '50%',
-                        border: '2px solid #FFF8EC',
-                        background: '#A3283A',
-                        color: '#FFF8EC',
-                        fontSize: '0.72rem',
-                        fontWeight: 800,
-                        padding: 0,
-                        lineHeight: 1,
-                      }}
-                    >
-                      ×
-                    </button>
-                  )}
-                </div>
-              );
-            })}
           </div>
 
           <div className="font-mono" style={{ fontSize: '0.76rem', color: '#F6F1E4', opacity: 0.9 }}>
-            {toolTab === 'draw'
-              ? '✦ Draw right on your face or around the frame border!'
-              : '✦ Drag stickers onto your head, cheeks, or frame corners!'}
+            ✦ Draw right on your face or decorate the Polaroid border!
           </div>
         </div>
 
-        {/* Right: Active Tool Palette (Draw Palette OR Sticker Tins & Frame) */}
+        {/* Right: Single Clean Drawing + Frame Palette */}
         <div className="cotton-paper" style={{ padding: '20px 22px', display: 'flex', flexDirection: 'column', gap: 15 }}>
-          {toolTab === 'draw' ? (
-            <>
-              <div>
-                <div className="font-mono" style={{ fontSize: '0.74rem', color: '#A3283A', letterSpacing: 1.3, fontWeight: 700 }}>
-                  DOODLE ON FACE &amp; BORDER
-                </div>
-                <h3 className="font-display" style={{ margin: '2px 0 4px', fontSize: '1.45rem', color: '#382E28' }}>
-                  Crayon &amp; Sparkle Pens 🖍️
-                </h3>
-                <p style={{ margin: 0, fontSize: '0.86rem', color: '#6D5E52' }}>
-                  Draw rosy cheeks, cat whiskers, reindeer antlers, hearts, or cute doodles around the border!
-                </p>
-              </div>
+          <div>
+            <div className="font-mono" style={{ fontSize: '0.74rem', color: '#A3283A', letterSpacing: 1.3, fontWeight: 700 }}>
+              DOODLE ON FACE &amp; BORDER
+            </div>
+            <h3 className="font-display" style={{ margin: '2px 0 4px', fontSize: '1.45rem', color: '#382E28' }}>
+              Draw &amp; Decorate 🖍️
+            </h3>
+          </div>
 
-              {/* Brush style selector */}
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 7 }}>
-                {(
-                  [
-                    { id: 'crayon', label: '🖍️ Crayon' },
-                    { id: 'marker', label: '✏️ Pen' },
-                    { id: 'sparkle', label: '✨ Sparkle' },
-                    { id: 'eraser', label: '🧼 Erase' },
-                  ] as const
-                ).map((b) => (
-                  <button
-                    key={b.id}
-                    type="button"
-                    onClick={() => setBrushMode(b.id)}
-                    aria-pressed={brushMode === b.id}
-                    className={brushMode === b.id ? 'btn-crimson' : 'btn-paper'}
-                    style={{ padding: '7px 4px', fontSize: '0.8rem', minHeight: 38 }}
-                  >
-                    {b.label}
-                  </button>
-                ))}
-              </div>
-
-              {/* 12 cozy doodle colors */}
-              <div>
-                <div style={{ fontSize: '0.84rem', fontWeight: 700, color: '#382E28', marginBottom: 7 }}>
-                  Ink Colour
-                </div>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: 8 }}>
-                  {DOODLE_COLORS.map((c) => {
-                    const active = brushMode !== 'eraser' && brushColor === c.hex;
-                    return (
-                      <button
-                        key={c.hex}
-                        type="button"
-                        title={c.label}
-                        aria-label={c.label}
-                        onClick={() => {
-                          setBrushColor(c.hex);
-                          if (brushMode === 'eraser') setBrushMode('crayon');
-                        }}
-                        style={{
-                          aspectRatio: '1 / 1',
-                          borderRadius: '50%',
-                          background: c.hex,
-                          border: active ? '3px solid #161412' : '2px solid rgba(42,34,28,0.22)',
-                          boxShadow: active ? '0 0 0 2px #F4CF67' : 'inset 0 2px 4px rgba(0,0,0,0.1)',
-                          cursor: 'pointer',
-                          minHeight: 34,
-                        }}
-                      />
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Brush size + Undo / Clear */}
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <span style={{ fontSize: '0.84rem', fontWeight: 700, color: '#382E28' }}>Size:</span>
-                  {BRUSH_SIZES.map((s) => (
-                    <button
-                      key={s.id}
-                      type="button"
-                      onClick={() => setBrushSize(s.px)}
-                      className={brushSize === s.px ? 'btn-gold' : 'btn-paper'}
-                      style={{ padding: '4px 12px', minHeight: 34, fontSize: '0.84rem' }}
-                    >
-                      {s.label}
-                    </button>
-                  ))}
-                </div>
-
-                <div style={{ display: 'flex', gap: 6 }}>
-                  <button
-                    type="button"
-                    className="btn-paper"
-                    disabled={undoCount === 0}
-                    onClick={handleUndo}
-                    style={{ padding: '5px 12px', minHeight: 34, fontSize: '0.84rem' }}
-                  >
-                    ↶ Undo
-                  </button>
-                  <button
-                    type="button"
-                    className="btn-paper"
-                    onClick={handleClearDoodle}
-                    style={{ padding: '5px 12px', minHeight: 34, fontSize: '0.84rem', color: '#A3283A' }}
-                  >
-                    Clear ink
-                  </button>
-                </div>
-              </div>
-
+          {/* Brush style selector */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 7 }}>
+            {(
+              [
+                { id: 'crayon', label: '🖍️ Crayon' },
+                { id: 'marker', label: '✏️ Pen' },
+                { id: 'sparkle', label: '✨ Sparkle' },
+                { id: 'eraser', label: '🧼 Erase' },
+              ] as const
+            ).map((b) => (
               <button
+                key={b.id}
                 type="button"
-                className="btn-paper"
-                onClick={() => setToolTab('stickers')}
-                style={{ width: '100%', fontSize: '0.92rem' }}
+                onClick={() => setBrushMode(b.id)}
+                aria-pressed={brushMode === b.id}
+                className={brushMode === b.id ? 'btn-crimson' : 'btn-paper'}
+                style={{ padding: '7px 4px', fontSize: '0.8rem', minHeight: 38 }}
               >
-                + Add Holiday Stickers or Change Frame Colour →
+                {b.label}
               </button>
-            </>
-          ) : (
-            <>
-              <div>
-                <div className="font-mono" style={{ fontSize: '0.74rem', color: '#A3283A', letterSpacing: 1.3, fontWeight: 700 }}>
-                  STICKERS &amp; FRAME
-                </div>
-                <h3 className="font-display" style={{ margin: '2px 0 4px', fontSize: '1.45rem', color: '#382E28' }}>
-                  Holiday Sticker Tins ✦
-                </h3>
-                <p style={{ margin: 0, fontSize: '0.86rem', color: '#6D5E52' }}>
-                  Tap a sticker to drop it, then drag it onto your photo or frame corners!
-                </p>
-              </div>
+            ))}
+          </div>
 
-              {/* 12 Circular Red-Rimmed Sticker Tins */}
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 9 }}>
-                {PHOTOBOOTH_STICKERS.map((s) => (
+          {/* Fine-tip Stroke Thickness Slider (2px to 24px) */}
+          <div
+            style={{
+              background: '#F6EFE0',
+              borderRadius: 10,
+              padding: '10px 12px',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 8,
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <label htmlFor="polaroid-brush-size" style={{ fontSize: '0.84rem', fontWeight: 700, color: '#382E28' }}>
+                Brush Size
+              </label>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <span
+                  aria-hidden="true"
+                  style={{
+                    width: Math.max(4, Math.min(22, brushSize)),
+                    height: Math.max(4, Math.min(22, brushSize)),
+                    borderRadius: '50%',
+                    background: brushMode === 'eraser' ? '#D6CBB8' : brushColor,
+                    border: '1.5px solid rgba(42,34,28,0.35)',
+                    display: 'inline-block',
+                  }}
+                />
+                <span className="font-mono" style={{ fontSize: '0.78rem', fontWeight: 700, color: '#5A534C', minWidth: 32, textAlign: 'right' }}>
+                  {brushSize}px
+                </span>
+              </div>
+            </div>
+            <input
+              id="polaroid-brush-size"
+              type="range"
+              min={2}
+              max={24}
+              step={1}
+              value={brushSize}
+              onChange={(e) => setBrushSize(Number(e.target.value))}
+              style={{ width: '100%', accentColor: '#A3283A', cursor: 'pointer' }}
+            />
+          </div>
+
+          {/* 12 cozy doodle colors */}
+          <div>
+            <div style={{ fontSize: '0.84rem', fontWeight: 700, color: '#382E28', marginBottom: 7 }}>
+              Ink Colour
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: 8 }}>
+              {DOODLE_COLORS.map((c) => {
+                const active = brushMode !== 'eraser' && brushColor === c.hex;
+                return (
                   <button
-                    key={s.id}
+                    key={c.hex}
                     type="button"
-                    onClick={() => addSticker(s.id)}
-                    title={s.label}
-                    aria-label={`Add ${s.label} sticker`}
+                    title={c.label}
+                    aria-label={c.label}
+                    onClick={() => {
+                      setBrushColor(c.hex);
+                      if (brushMode === 'eraser') setBrushMode('crayon');
+                    }}
                     style={{
                       aspectRatio: '1 / 1',
                       borderRadius: '50%',
-                      background: 'radial-gradient(circle at 35% 30%, #FFFDF8, #EFE5D3)',
-                      border: '2.5px solid #A3283A',
-                      boxShadow: 'inset 0 2px 5px rgba(74,46,34,0.14), 0 3px 6px rgba(0,0,0,0.12)',
-                      padding: 7,
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
+                      background: c.hex,
+                      border: active ? '3px solid #161412' : '2px solid rgba(42,34,28,0.22)',
+                      boxShadow: active ? '0 0 0 2px #F4CF67' : 'inset 0 2px 4px rgba(0,0,0,0.1)',
                       cursor: 'pointer',
+                      minHeight: 34,
+                    }}
+                  />
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Undo & Clear ink */}
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button
+              type="button"
+              className="btn-paper"
+              disabled={undoCount === 0}
+              onClick={handleUndo}
+              style={{ flex: 1, padding: '6px 12px', minHeight: 36, fontSize: '0.86rem' }}
+            >
+              ↶ Undo
+            </button>
+            <button
+              type="button"
+              className="btn-paper"
+              onClick={handleClearDoodle}
+              style={{ flex: 1, padding: '6px 12px', minHeight: 36, fontSize: '0.86rem', color: '#A3283A' }}
+            >
+              Clear ink
+            </button>
+          </div>
+
+          {/* Polaroid frame border color */}
+          <div style={{ borderTop: '1px dashed rgba(139,123,109,0.4)', paddingTop: 12 }}>
+            <div style={{ fontSize: '0.84rem', fontWeight: 700, color: '#382E28', marginBottom: 6 }}>
+              Frame Border Colour
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 7 }}>
+              {(Object.keys(PAPER_PALETTES) as PhotoboothPaperStyle[]).map((key) => {
+                const p = PAPER_PALETTES[key];
+                const active = paperStyle === key;
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => setPaperStyle(key)}
+                    aria-pressed={active}
+                    style={{
+                      background: p.bg,
+                      color: p.ink,
+                      border: active ? '2.5px solid #C8443C' : '1.5px solid rgba(42,34,28,0.25)',
+                      borderRadius: 10,
+                      padding: '6px 4px',
+                      fontSize: '0.78rem',
+                      fontWeight: 700,
+                      minHeight: 36,
                     }}
                   >
-                    <img
-                      src={stickerToDataUrl(s.svg)}
-                      alt={s.label}
-                      draggable={false}
-                      style={{ width: '100%', height: '100%', objectFit: 'contain' }}
-                    />
+                    {p.label.split(' ')[0]}
                   </button>
-                ))}
-              </div>
+                );
+              })}
+            </div>
+          </div>
 
-              {selectedSticker && (
-                <div
-                  style={{
-                    background: '#F6E8C3',
-                    borderRadius: 10,
-                    padding: '10px 12px',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: 7,
-                  }}
-                >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.84rem', fontWeight: 700 }}>
-                    <span>{STICKER_BY_ID.get(selectedSticker.stickerId)?.label}</span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setStickers((prev) => prev.filter((x) => x.id !== selectedSticker.id));
-                        setSelectedStickerId(null);
-                      }}
-                      style={{ background: 'none', border: 'none', color: '#A3283A', fontWeight: 800, minHeight: 24, padding: 0 }}
-                    >
-                      Delete
-                    </button>
-                  </div>
-                  <label style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: '0.82rem' }}>
-                    <span style={{ minWidth: 44 }}>Size</span>
-                    <input
-                      type="range"
-                      min={0.55}
-                      max={2.1}
-                      step={0.05}
-                      value={selectedSticker.scale}
-                      onChange={(e) =>
-                        setStickers((prev) =>
-                          prev.map((s) =>
-                            s.id === selectedSticker.id ? { ...s, scale: Number(e.target.value) } : s
-                          )
-                        )
-                      }
-                      style={{ flex: 1, accentColor: '#A3283A' }}
-                    />
-                  </label>
-                  <label style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: '0.82rem' }}>
-                    <span style={{ minWidth: 44 }}>Tilt</span>
-                    <input
-                      type="range"
-                      min={-45}
-                      max={45}
-                      step={1}
-                      value={selectedSticker.rotation}
-                      onChange={(e) =>
-                        setStickers((prev) =>
-                          prev.map((s) =>
-                            s.id === selectedSticker.id ? { ...s, rotation: Number(e.target.value) } : s
-                          )
-                        )
-                      }
-                      style={{ flex: 1, accentColor: '#2E6A4E' }}
-                    />
-                  </label>
-                </div>
-              )}
-
-              {/* Polaroid frame color */}
-              <div>
-                <div style={{ fontSize: '0.84rem', fontWeight: 700, color: '#382E28', marginBottom: 6 }}>
-                  Frame Border Colour
-                </div>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 7 }}>
-                  {(Object.keys(PAPER_PALETTES) as PhotoboothPaperStyle[]).map((key) => {
-                    const p = PAPER_PALETTES[key];
-                    const active = paperStyle === key;
-                    return (
-                      <button
-                        key={key}
-                        type="button"
-                        onClick={() => setPaperStyle(key)}
-                        aria-pressed={active}
-                        style={{
-                          background: p.bg,
-                          color: p.ink,
-                          border: active ? '2.5px solid #C8443C' : '1.5px solid rgba(42,34,28,0.25)',
-                          borderRadius: 10,
-                          padding: '6px 4px',
-                          fontSize: '0.78rem',
-                          fontWeight: 700,
-                          minHeight: 36,
-                        }}
-                      >
-                        {p.label.split(' ')[0]}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Caption */}
-              <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: '0.84rem', fontWeight: 700, color: '#382E28' }}>
-                Frame Caption
-                <input
-                  type="text"
-                  maxLength={32}
-                  value={caption}
-                  onChange={(e) => setCaption(e.target.value)}
-                  className="stationery-input"
-                  style={{ fontSize: '0.92rem' }}
-                />
-              </label>
-            </>
-          )}
+          {/* Frame caption */}
+          <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: '0.84rem', fontWeight: 700, color: '#382E28' }}>
+            Frame Caption
+            <input
+              type="text"
+              maxLength={32}
+              value={caption}
+              onChange={(e) => setCaption(e.target.value)}
+              className="stationery-input"
+              style={{ fontSize: '0.92rem' }}
+            />
+          </label>
 
           {saveError && (
             <div role="alert" style={{ color: '#A3283A', fontSize: '0.88rem', fontWeight: 700 }}>
@@ -1236,7 +968,7 @@ export function SoloPolaroidBooth({
             className="btn-crimson"
             disabled={saving}
             onClick={handleFinishAndSend}
-            style={{ width: '100%', padding: '13px 20px', fontSize: '1.08rem', marginTop: 4 }}
+            style={{ width: '100%', padding: '13px 20px', fontSize: '1.08rem', marginTop: 2 }}
           >
             {saving ? 'Sealing & Hanging…' : 'Print & Hang Photo on Tree ✦'}
           </button>
