@@ -70,7 +70,6 @@ export function SoloPolaroidBooth({
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const frameCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const doodleCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -110,7 +109,7 @@ export function SoloPolaroidBooth({
     setCamError(null);
     try {
       if (!navigator.mediaDevices?.getUserMedia) {
-        setCamError('Camera unavailable — upload a photo instead.');
+        setCamError('Camera unavailable on this browser.');
         return false;
       }
       const stream = await navigator.mediaDevices.getUserMedia({
@@ -136,7 +135,7 @@ export function SoloPolaroidBooth({
       setCamReady(true);
       return true;
     } catch {
-      setCamError('Allow camera access or upload a photo.');
+      setCamError('Please allow camera permission to take your photo.');
       return false;
     }
   };
@@ -179,39 +178,6 @@ export function SoloPolaroidBooth({
       setPhase('decorate');
     }
     setSnapping(false);
-  };
-
-  const handleUploadSinglePhoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setCamError(null);
-    setSaveError(null);
-    const url = URL.createObjectURL(file);
-    try {
-      const img = await new Promise<HTMLImageElement>((resolve, reject) => {
-        const el = new Image();
-        el.onload = () => resolve(el);
-        el.onerror = () => reject(new Error('Invalid image'));
-        el.src = url;
-      });
-      const developed = captureAndDevelopFrame(
-        img,
-        POLAROID_PHOTO_RECT.w * 2,
-        POLAROID_PHOTO_RECT.h * 2,
-        filterStyle,
-        false
-      );
-      stopWebcam();
-      setPhotoSrc(developed.toDataURL('image/jpeg', 0.92));
-      undoStackRef.current = [];
-      setUndoCount(0);
-      setPhase('decorate');
-    } catch {
-      setCamError('Invalid image file.');
-    } finally {
-      URL.revokeObjectURL(url);
-      e.target.value = '';
-    }
   };
 
   // --- Normal smooth freehand pen drawing (2px–20px) ---
@@ -331,8 +297,6 @@ export function SoloPolaroidBooth({
         {flashOn && (
           <div style={{ position: 'fixed', inset: 0, background: '#FFFCF6', zIndex: 130, pointerEvents: 'none', opacity: 0.9 }} />
         )}
-
-        <input ref={fileInputRef} type="file" accept="image/*" onChange={handleUploadSinglePhoto} style={{ display: 'none' }} />
 
         {/* Live Polaroid Viewfinder */}
         <div
@@ -460,15 +424,6 @@ export function SoloPolaroidBooth({
               Now
             </button>
           )}
-          <button
-            type="button"
-            className="btn-paper"
-            disabled={snapping}
-            onClick={() => fileInputRef.current?.click()}
-            style={{ borderRadius: 999, padding: '10px 18px', fontSize: '0.92rem' }}
-          >
-            Upload
-          </button>
         </div>
 
         {camError && (

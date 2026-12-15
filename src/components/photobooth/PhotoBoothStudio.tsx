@@ -112,7 +112,6 @@ export function PhotoBoothStudio({
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const abortShootRef = useRef(false);
 
   const stopWebcam = useCallback(() => {
@@ -191,7 +190,7 @@ export function PhotoBoothStudio({
     setCamError(null);
     try {
       if (!navigator.mediaDevices?.getUserMedia) {
-        setCamError('Webcam unavailable — use "Upload 4 Photos" below!');
+        setCamError('Camera unavailable on this browser.');
         return false;
       }
       const stream = await navigator.mediaDevices.getUserMedia({
@@ -217,7 +216,7 @@ export function PhotoBoothStudio({
       setCamReady(true);
       return true;
     } catch {
-      setCamError('Camera access blocked — allow camera permission or use "Upload 4 Photos" below.');
+      setCamError('Please allow camera permission to take your strip.');
       return false;
     }
   };
@@ -277,46 +276,11 @@ export function PhotoBoothStudio({
 
     if (!abortShootRef.current && results.every((r) => Boolean(r))) {
       stopWebcam();
-      // In Solo mode OR Duo Guest mode, proceed straight to holiday sticker decorating!
+      // In Solo mode OR Duo Guest mode, proceed straight to finishing!
       if (mode === 'solo' || isDuoGuestRole) {
         setPhase('decorate');
       }
     }
-  };
-
-  const handleUploadPhotos = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(e.target.files || []).slice(0, 4);
-    if (files.length === 0) return;
-    setCamError(null);
-    setSaveError(null);
-
-    const frameW = mode === 'duo' ? 600 : 800;
-    const frameH = mode === 'duo' ? 600 : 450;
-    const loaded: string[] = [];
-
-    for (let i = 0; i < 4; i++) {
-      const file = files[i % files.length];
-      const url = URL.createObjectURL(file);
-      try {
-        const img = await new Promise<HTMLImageElement>((resolve, reject) => {
-          const el = new Image();
-          el.onload = () => resolve(el);
-          el.onerror = () => reject(new Error('Invalid image'));
-          el.src = url;
-        });
-        const developed = captureAndDevelopFrame(img, frameW, frameH, filterStyle, false);
-        loaded.push(developed.toDataURL('image/jpeg', 0.9));
-      } finally {
-        URL.revokeObjectURL(url);
-      }
-    }
-
-    stopWebcam();
-    setCapturedFrames(loaded);
-    if (mode === 'solo' || isDuoGuestRole) {
-      setPhase('decorate');
-    }
-    e.target.value = '';
   };
 
   // Host sends their 4 left halves for Day 14 Duo Booth
@@ -635,16 +599,6 @@ export function PhotoBoothStudio({
         />
       )}
 
-      {/* Hidden photo upload input fallback */}
-      <input
-        ref={fileInputRef}
-        type="file"
-        accept="image/*"
-        multiple
-        onChange={handleUploadPhotos}
-        style={{ display: 'none' }}
-      />
-
       {mode === 'duo' && onBack && (
         <button type="button" className="btn-paper" onClick={onBack} style={{ alignSelf: 'flex-start' }}>
           ← Back to Advent House
@@ -723,44 +677,26 @@ export function PhotoBoothStudio({
             </div>
           )}
 
-          {/* Primary Start / Send Half / Upload buttons */}
+          {/* Primary Start / Send Half buttons */}
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 4 }}>
             {!allCaptured ? (
-              <>
-                <button
-                  type="button"
-                  disabled={shooting}
-                  onClick={runFourPoseSequence}
-                  style={{
-                    background: '#161412',
-                    color: '#F6F4EF',
-                    border: 'none',
-                    borderRadius: 999,
-                    padding: '12px 26px',
-                    fontSize: '1.05rem',
-                    fontWeight: 800,
-                    cursor: shooting ? 'wait' : 'pointer',
-                  }}
-                >
-                  {shooting ? `Snapping ${activeSlot + 1}/4…` : 'START ♥'}
-                </button>
-                <button
-                  type="button"
-                  disabled={shooting}
-                  onClick={() => fileInputRef.current?.click()}
-                  style={{
-                    background: 'transparent',
-                    color: '#161412',
-                    border: '1.5px solid #161412',
-                    borderRadius: 999,
-                    padding: '10px 18px',
-                    fontSize: '0.9rem',
-                    fontWeight: 700,
-                  }}
-                >
-                  Upload Photos
-                </button>
-              </>
+              <button
+                type="button"
+                disabled={shooting}
+                onClick={runFourPoseSequence}
+                style={{
+                  background: '#161412',
+                  color: '#F6F4EF',
+                  border: 'none',
+                  borderRadius: 999,
+                  padding: '12px 26px',
+                  fontSize: '1.05rem',
+                  fontWeight: 800,
+                  cursor: shooting ? 'wait' : 'pointer',
+                }}
+              >
+                {shooting ? `Snapping ${activeSlot + 1}/4…` : 'START ♥'}
+              </button>
             ) : (
               /* Host finished all 4 left-half poses in Duo mode */
               <>
